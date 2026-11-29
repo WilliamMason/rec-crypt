@@ -22,6 +22,8 @@
 var code,code_array,crib_pos,cribtext;
 var symbols="abcdefghijklmnopqrstuvwxyz-?"
 var digits="0123456789";
+// the key table shows only the span of digits the ciphertext uses in each position of a pair
+var row_digits = digits, column_digits = digits;
 var letter_selected=0;
 var fire_fox=!document.all;
 var solving_flag =0;
@@ -227,8 +229,8 @@ function words_of_length(n) {
 
 function key_row_pattern(row) {
 	var j,pattern = '';
-	for (j=0;j<asize;j++)
-		pattern += numb_key[digits.charAt(row)+digits.charAt(j)];
+	for (j=0;j<column_digits.length;j++)
+		pattern += numb_key[row+column_digits.charAt(j)];
 	return(pattern);
 }
 
@@ -242,9 +244,10 @@ function fits_pattern(word, pattern) {
 }
 
 function show_key_row_words() {
-	var row,pattern,matches,s;
+	var i,row,pattern,matches,s;
 	s = '<b>Words fitting each key table row:</b><br>';
-	for (row=0;row<asize;row++) {
+	for (i=0;i<row_digits.length;i++) {
+		row = row_digits.charAt(i);
 		pattern = key_row_pattern(row);
 		matches = words_of_length(pattern.length).filter(function(w) { return fits_pattern(w, pattern); });
 		s += '<div style="font-family:monospace; font-size:17px; margin-top:4px;">';
@@ -261,6 +264,33 @@ function toggle_row_words(row) {
 	var expanded = words.style.display == 'none';
 	words.style.display = expanded ? 'block' : 'none';
 	document.getElementById('row_toggle'+row).value = expanded ? '-' : '+';
+}
+
+function load_word_list(file) {
+	var reader = new FileReader();
+	reader.onload = function() {
+		var words = reader.result.toLowerCase().split(/[\s,;]+/)
+			.map(function(w) { return w.replace(/[^a-z]/g, ''); })
+			.filter(function(w) { return w.length > 0; });
+		if (words.length == 0) {
+			alert('No words found in '+file.name+'. The current word list is still in use.');
+			return;
+		}
+		use_word_list(Array.from(new Set(words)), file.name);
+	};
+	reader.onerror = function() {
+		alert('Could not read '+file.name+': '+reader.error.message);
+	};
+	reader.readAsText(file);
+}
+
+function use_word_list(words, name) {
+	word_list = words;
+	words_by_length = {};
+	trie = [];
+	trie_initialize();
+	clear_key_row_words();
+	document.getElementById('word_list_name').textContent = 'Word list: '+name+' ('+words.length+' words)';
 }
 
 function close_table(){
@@ -333,6 +363,13 @@ function fit_cipher_box() {
 }
 document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
 
+function digit_range(index) { // index 0 gives the row digits, 1 the column digits
+	var used = code_array.slice(0,-1).map(function(pair) { return pair.charAt(index); }).sort();
+	if (used.length == 0)
+		return(digits);
+	return(digits.slice(digits.indexOf(used[0]), digits.indexOf(used[used.length-1])+1));
+}
+
 function setup_code_pairs() {
 	var i,j,state;
 	var c,n;
@@ -381,6 +418,8 @@ function setup_code_pairs() {
 		freq[ digits.charAt(i)+digits.charAt(j) ] = 0;
 	for (i in code_array)
 		freq[ code_array[i] ]++;
+	row_digits = digit_range(0);
+	column_digits = digit_range(1);
 	restore_keyblock();		
 }	
 
@@ -429,18 +468,18 @@ function xlate() {
 	cnt=0;
 	pl='';
 	while (pos<numb_pairs ) {
-		str = str+code_array[pos]+' ';
+		str = str+'<span data-tip="Position '+(pos+1)+'">'+code_array[pos]+'</span> ';
 		//pl = pl+numb_key[code_array[pos]]+'  ';
 		ce=code_array[pos];
 		c = numb_key[ce];
 		//if ( ce==last_cell)		
 		if ( old_xlation[pos] != c){
 			old_xlation[pos]=c;	
-			pl = pl+'<font color="red"><span id="pt'+pos+'" class = "plain'+pos+'">'+c+'</span></font>&nbsp;&nbsp;';					
+			pl = pl+'<font color="red"><span id="pt'+pos+'" class = "plain'+pos+'" data-tip="Position '+(pos+1)+'">'+c+'</span></font>&nbsp;&nbsp;';					
 			//c = '<font color="red">'+c+'</font>';
 		}
 		else
-			pl = pl+'<span id="pt'+pos+'" class = "plain'+pos+'">'+c+'</span>&nbsp;&nbsp;';
+			pl = pl+'<span id="pt'+pos+'" class = "plain'+pos+'" data-tip="Position '+(pos+1)+'">'+c+'</span>&nbsp;&nbsp;';
 		//pl = pl+c+'&nbsp;&nbsp;';
 		pos++;
 		cnt++;
@@ -601,19 +640,19 @@ function restore_keyblock() {
 	s=s+'&nbsp<span width="75" height = "75" >';
 	s=s+'</span> </span>';
 	//digits across the top
-	for (i=0;i<10;i++) {
+	for (i=0;i<column_digits.length;i++) {
 			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
 			s=s+'&nbsp<span width="75" height = "75" >';
-			s=s+digits.charAt(i)+'</span> </span>';
+			s=s+column_digits.charAt(i)+'</span> </span>';
 	}		
 	s=s+'<br>';
-	for (i=0;i<10;i++) {
-		cr = digits.charAt(i);
+	for (i=0;i<row_digits.length;i++) {
+		cr = row_digits.charAt(i);
 		//digit on the side
 		s = s+cr+'&nbsp';
 		//row of cells
-		for (j=0;j<10;j++) {
-			cc=digits.charAt(j);
+		for (j=0;j<column_digits.length;j++) {
+			cc=column_digits.charAt(j);
 			c = cr+cc;
 			v = numb_key[c];
 			if (freq[ c ]>=4)
@@ -1064,6 +1103,11 @@ style="float:left; margin-left:50px; margin-top:30px;">
 <INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" data-tip="Reload the ciphertext and key table last saved in this browser" >
 <INPUT onclick=clear_disk(); type=button value="clear work from disk" data-tip="Delete the saved work from this browser" >
 </div>
+<div style="margin-top:6px;">
+<INPUT onclick="document.getElementById('word_list_file').click();" type=button value="Load word list" data-tip="Choose a text file of words, separated by spaces or line breaks, to use instead of the current word list" >
+<input type="file" id="word_list_file" style="display:none;" onchange="if (this.files.length) load_word_list(this.files[0]); this.value='';">
+<span id="word_list_name"></span>
+</div>
 <div id="key_row_words" style="margin-top:10px;"></div>
 
 <script type="text/javascript">
@@ -1072,7 +1116,7 @@ reset_key();
 letterblock_setup()
 keyblock_setup()
 freq_color_display()
-trie_initialize();
+use_word_list(word_list, 'bigword.js');
 </script>
 
 <!-----------
