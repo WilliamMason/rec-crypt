@@ -783,18 +783,24 @@ function move_crib(step) {
 		return;
 	}
 	remove_crib();
-	clear_key_row_words();
 	for (tries=0;tries<positions;tries++) {
 		crib_pos = (crib_pos+step+positions)%positions;
 		if ( ck_crib_pos() ) {
 			show_repeats();
 			xlate();
+			refresh_key_row_words();
 			return;
 		}
 	}
 	hide_repeats();
 	restore_keyblock();
 	xlate();
+	refresh_key_row_words();
+}
+
+function refresh_key_row_words() {
+	if (document.getElementById('key_row_words').innerHTML != '')
+		show_key_row_words();
 }
 
 function drag_crib() {	var crib= prompt('Enter crib');
