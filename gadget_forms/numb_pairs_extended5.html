@@ -22,7 +22,7 @@
 var code,code_array,crib_pos,cribtext;
 var symbols="abcdefghijklmnopqrstuvwxyz-?"
 var digits="0123456789";
-val_letter_selected=0;
+var letter_selected=0;
 var fire_fox=!document.all;
 var dobj, solving_flag =0;
 var asize = 10;
@@ -31,6 +31,8 @@ var crib_entered=0;
 var pair_line_limit=28;
 var last_cell,numb_repeats;
 var data;
+var selected_plaintext_pos = -1;
+var selected_key_cell = '';
 
 //try associative array for key
 var numb_key = new Array();
@@ -280,6 +282,7 @@ function input_ok() {
 	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>';
 	
 	document.getElementById('outputblock').innerHTML=s;		
+	selected_plaintext_pos = -1;
 }
 
 
@@ -386,11 +389,11 @@ function xlate() {
 		//if ( ce==last_cell)		
 		if ( old_xlation[pos] != c){
 			old_xlation[pos]=c;	
-			pl = pl+'<font color="red"><span class = "plain'+pos+'">'+c+'&nbsp;&nbsp;</span></font>';					
+			pl = pl+'<font color="red"><span id="pt'+pos+'" class = "plain'+pos+'">'+c+'</span></font>&nbsp;&nbsp;';					
 			//c = '<font color="red">'+c+'</font>';
 		}
 		else
-			pl = pl+'<span class = "plain'+pos+'">'+c+'&nbsp;&nbsp;</span>';
+			pl = pl+'<span id="pt'+pos+'" class = "plain'+pos+'">'+c+'</span>&nbsp;&nbsp;';
 		//pl = pl+c+'&nbsp;&nbsp;';
 		pos++;
 		cnt++;
@@ -404,9 +407,75 @@ function xlate() {
 		}
 	}
 	//document.ciphertext.cipher_place.value=str;
-	document.getElementById('outputblock').innerHTML=str;
+	document.getElementById('outputblock').innerHTML='<div style="display:inline-block; padding:10px; background:white;">'+str+'</div>';
+	selected_plaintext_pos = -1;
 }
 	
+
+// yellow is already a frequency colour in the key table
+var SELECTION_COLOR = '#80d0ff';
+var selected_key_box_background = '';
+
+// The key cell is highlighted on its bordered box, which is the span around the cell's text
+function key_cell_box(cell) {
+	return(document.getElementById(cell+'keymatrix').parentElement);
+}
+
+function clear_selection() {
+	if (selected_plaintext_pos != -1)
+		document.getElementById('pt'+selected_plaintext_pos).style.background = '';
+	if (selected_key_cell != '')
+		key_cell_box(selected_key_cell).style.background = selected_key_box_background;
+	selected_plaintext_pos = -1;
+	selected_key_cell = '';
+}
+
+function select_plaintext(pos) {
+	clear_selection();
+	selected_plaintext_pos = pos;
+	document.getElementById('pt'+pos).style.background = SELECTION_COLOR;
+}
+
+function select_key_cell(cell) {
+	clear_selection();
+	selected_key_cell = cell;
+	selected_key_box_background = key_cell_box(cell).style.background;
+	key_cell_box(cell).style.background = SELECTION_COLOR;
+}
+
+function type_letter(e) {
+	var letter,cell,pos;
+	e = e || window.event;
+	if ((selected_plaintext_pos == -1 && selected_key_cell == '') || e.ctrlKey || e.altKey || e.metaKey)
+		return;
+	if (e.key == 'Escape') {
+		clear_selection();
+		return false;
+	}
+	letter = (e.key == 'Delete' || e.key == 'Backspace' || e.key == ' ') ? '-' : e.key.toLowerCase();
+	if (letter.length != 1 || symbols.indexOf(letter) == -1)
+		return;
+	if (letter == '?') {
+		if (selected_plaintext_pos == -1) // query doesn't apply to key table
+			return false;
+		pos = selected_plaintext_pos;
+		clear_selection();
+		get_fitting_words(pos);
+		return false;
+	}
+	cell = (selected_key_cell != '') ? selected_key_cell : code_array[selected_plaintext_pos];
+	clear_selection();
+	keep_key_flag = 0;
+	update_undo();
+	document.getElementById('do_redo').disabled = true;
+	numb_key[cell] = letter;
+	last_cell = cell;
+	xlate();
+	restore_keyblock();
+	hide_repeats();
+	return false;
+}
+document.onkeydown = type_letter;
 
 function selectmouse(e) {
  var x,s;
@@ -415,6 +484,7 @@ function selectmouse(e) {
     dobj = fobj;
 	cpos = symbols.indexOf(dobj.className.charAt(0));  
 	letter_selected=1;
+	clear_selection();
 	//reset key
 	letterblock_setup();
 	c=dobj.className.charAt(0);	
@@ -483,6 +553,14 @@ function selectmouse(e) {
       return false;
   }
 	  	  	  
+  else if (fobj.className.slice(2)=="keyblock") {
+	  select_key_cell(fobj.className.slice(0,2));
+	  return false;
+  }
+  else if (fobj.className.slice(0,5)=="plain") {
+	  select_plaintext(parseInt(fobj.className.slice(5)));
+	  return false;
+  }
 }
 document.onmousedown=selectmouse;
 
@@ -538,7 +616,7 @@ function keyblock_setup() {
 	}	
 	s=s+'<br>';	
 	document.getElementById('keyblock').innerHTML=s;	
-
+	selected_key_cell = '';
 }
 
 function restore_keyblock() {
@@ -582,7 +660,7 @@ function restore_keyblock() {
 	}	
 	s=s+'<br>';	
 	document.getElementById('keyblock').innerHTML=s;	
-
+	selected_key_cell = '';
 }
 
 
@@ -943,13 +1021,14 @@ select {width:150px; font-family:monospace;}
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 17px; height:200px; margin-right:50px; padding: 10px; cursor: crosshair; background:white;">
+style="font-family:monospace; font-size: 17px; margin-right:50px; cursor: crosshair;">
 Ciphertext: (Type or paste cipher into this box)<BR>
 <TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>
 </div>
 </form>
 Click on one of the blue symbols below , then click on a cell in the key table or beneath a cipher pair in the box above. 
 (? symbol for possible words) <BR>
+Or click a cell in the key table or beneath a cipher pair, then type a letter (? for possible words). Delete, Backspace, hyphen or Space clears it; Esc cancels the selection.<BR>
 <!-- mark off space for letter block -->
 <div id="letterblock" class="letter_block"
 style="font-family:monospace; font-size: 17px; cursor: crosshair; border: 3px ridge black; 
