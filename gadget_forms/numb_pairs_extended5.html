@@ -687,6 +687,7 @@ function reset() {
 		keyblock_setup()
 		input_ok();
 		document.ciphertext.cipher_place.value='';
+		data='';
 		solving_flag=0;
 		crib_entered=0;
 		keyblock_setup()		
@@ -887,39 +888,40 @@ function restore_keys() {
 }	
 
 function save_to_disk(){
-	var i,j, str;
-	
-		if (typeof(localStorage) == 'undefined' ) {
-		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
-	} 
-	else {
-		try {
-			localStorage.setItem("numb_key.cipher", data); //saves to the database, “key”, “value”
-		} catch (e) {
-			if (e == QUOTA_EXCEEDED_ERR) {
-			alert('Quota exceeded!'); //data wasn’t successfully saved due to quota exceed so throw an error
-			}
-		}
-	}
-	str = '';
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		str += numb_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-	localStorage.setItem("numb_key.key", str);
-	alert("Work saved on disk");
+	var i,j,str;
 
+	if (typeof(localStorage) == 'undefined' ) {
+		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
+		return;
+	}
+	if (!data) {
+		alert('No cipher to save. Enter a cipher and start solving first.');
+		return;
+	}
+	try {
+		localStorage.setItem("numb_key.cipher", data);
+		str = '';
+		for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
+			str += numb_key[ digits.charAt(i)+digits.charAt(j) ];
+		}
+		localStorage.setItem("numb_key.key", str);
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
+	}
+	alert("Work saved on disk");
 }
 
 function get_from_disk(){
 	var s,i,j,k;
 
-	
 	data = localStorage.getItem("numb_key.cipher");
-	if (data == undefined){
+	// older versions could save the literal string "undefined" before any cipher was entered
+	if (data == null || data == 'undefined'){
 		alert("No cipher stored");
 		return
 	}
-	keep_key_flag = 0;		
+	keep_key_flag = 0;
 	reset_key();
 	letterblock_setup()
 	keyblock_setup()
@@ -927,18 +929,21 @@ function get_from_disk(){
 	document.ciphertext.cipher_place.value=data;
 	solving_flag=0;
 	crib_entered=0;
-	keyblock_setup()		
+	keyblock_setup()
 	start_over();
 	xlate();
 	s = localStorage.getItem("numb_key.key");
+	if (s == null || s.length != asize*asize) {
+		alert("The saved key is missing or damaged. The cipher was loaded with a blank key.");
+		return;
+	}
 	k=0;
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
+	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
 		numb_key[ digits.charAt(i)+digits.charAt(j) ] = s.charAt(k);
 		k++;
 	}
 	xlate();
-	restore_keyblock();		
-
+	restore_keyblock();
 }
 
 function clear_disk(){
