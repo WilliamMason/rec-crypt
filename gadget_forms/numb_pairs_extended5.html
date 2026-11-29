@@ -1042,6 +1042,12 @@ select {width:150px; font-family:monospace;}
 
 </HEAD>
 <BODY bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" data-tip="Show the name and version of this worksheet" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Number Pairs Worksheet</b><br>
+Version 2.0 (THE BRUIN, November 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><span style="font-weight:bold;">Number Pairs Worksheet</span></center><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
