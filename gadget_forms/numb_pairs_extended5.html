@@ -236,9 +236,9 @@ function show_filtered_words(spos) {
 		str += '<OPTION class="'+alts[state]+'">'+fitting_words[i];
 		state ^=1 ;
 	}		
-	str += '</select><br><input type="button" value="Insert into text" onclick="show_choice('+spos+')">'
-	str += '<input type="button" value="Undo" onclick=undo_key()>';	
-	str += '<br><input type="button" value="Close" onclick=close_table()>';
+	str += '</select><br><input type="button" value="Insert into text" data-tip="Write the selected word into the key table at this position" onclick="show_choice('+spos+')">'
+	str += '<input type="button" value="Undo" data-tip="Return the key table to how it was before any word was inserted" onclick=undo_key()>';	
+	str += '<br><input type="button" value="Close" data-tip="Close the word list" onclick=close_table()>';
 	document.getElementById('crib_repeats').innerHTML= str;
 }
 
@@ -512,7 +512,7 @@ function selectmouse(e) {
 document.onmousedown=selectmouse;
 
 function letterblock_setup() {
-	document.getElementById('letterblock').innerHTML = '<span class="?key" style="color:blue; cursor:pointer; border: 2px solid black; background:white; padding:0 6px;">?</span>';
+	document.getElementById('letterblock').innerHTML = '<span class="?key" data-tip="Click, then click beneath a cipher pair to list the words that fit there" style="color:blue; cursor:pointer; border: 2px solid black; background:white; padding:0 6px;">?</span>';
 	last_cell='';
 }
 
@@ -881,6 +881,32 @@ function get_from_disk(){
 	restore_keyblock();
 }
 
+var tooltip_timer;
+
+// a delay keeps tooltips from flashing up as the cursor passes over the buttons
+function schedule_tooltip(e) {
+	var button = e.target;
+	var tip = button.getAttribute('data-tip');
+	hide_tooltip();
+	if (!tip) return;
+	tooltip_timer = setTimeout(function() {
+		var tooltip = document.getElementById('tooltip');
+		var box = button.getBoundingClientRect();
+		tooltip.textContent = tip;
+		tooltip.style.left = (box.left + window.scrollX) + 'px';
+		tooltip.style.top = (box.bottom + window.scrollY + 6) + 'px';
+		tooltip.style.visibility = 'visible';
+	}, 800);
+}
+
+function hide_tooltip() {
+	clearTimeout(tooltip_timer);
+	document.getElementById('tooltip').style.visibility = 'hidden';
+}
+
+document.addEventListener('mouseover', schedule_tooltip);
+document.addEventListener('mousedown', hide_tooltip);
+
 function clear_disk(){
 
 	localStorage.removeItem("numb_key.cipher");
@@ -982,15 +1008,15 @@ style="font-family:monospace; font-size: 17px; cursor: crosshair; float:left;
 <!-- container for buttons -->
 <div id="button_actions"
 style="float:left; margin-left:50px; margin-top:30px;">
-<INPUT id="do_undo" type=button value="undo" > <br><br>
-<INPUT id="do_redo" type=button value="redo" disabled > <br><br>
+<INPUT id="do_undo" type=button value="undo" data-tip="Take back the last letter entered" > <br><br>
+<INPUT id="do_redo" type=button value="redo" data-tip="Put back the letter entry that was last undone" disabled > <br><br>
 <!---
 <INPUT onclick=save_keys(); type=button value="save current key" > <br><br>
 <INPUT onclick=restore_keys(); type=button value="restore saved key" ><br><br>
 --->
-<INPUT onclick=start_over(); type=button value="start over" >
+<INPUT onclick=start_over(); type=button value="start over" data-tip="Clear the key table, keeping the ciphertext so it can be edited" >
 &nbsp
-<INPUT onclick=reset(); type=button value="erase cipher" ><br>
+<INPUT onclick=reset(); type=button value="erase cipher" data-tip="Erase the ciphertext and the key table to start a new cipher" ><br>
 <b>Frequency Legend:</b> <br><br>
 <span id="freq_legend">
 </span>
@@ -1000,10 +1026,10 @@ style="float:left; margin-left:50px; margin-top:30px;">
 <!-- container for crib dragging -->
 <div id="cribblock"
 style="float:left; margin-left:50px; margin-top:30px;">
-<INPUT onclick=drag_crib(); type=button value="Enter a crib" >
+<INPUT onclick=drag_crib(); type=button value="Enter a crib" data-tip="Enter a probable word; it is placed at the first position that fits and written into the key table" >
 <br>
-<INPUT onclick=drag_left(); type=button value="<- (crib left)" >
-<INPUT onclick=drag_right(); type=button value="(crib right) ->" >
+<INPUT onclick=drag_left(); type=button value="<- (crib left)" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick=drag_right(); type=button value="(crib right) ->" data-tip="Move the crib to the next position that fits" >
 <br>
 	<span id="crib_repeats">
 &nbsp <br>
@@ -1011,9 +1037,9 @@ style="float:left; margin-left:50px; margin-top:30px;">
 </div>
 <!--- local storage buttons ---->
 <div style = "clear:left;">
-<INPUT onclick=save_to_disk(); type=button value="save work to disk" >
-<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >
-<INPUT onclick=clear_disk(); type=button value="clear work from disk" >
+<INPUT onclick=save_to_disk(); type=button value="save work to disk" data-tip="Save the ciphertext and key table in this browser, replacing any earlier save" >
+<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" data-tip="Reload the ciphertext and key table last saved in this browser" >
+<INPUT onclick=clear_disk(); type=button value="clear work from disk" data-tip="Delete the saved work from this browser" >
 </div>
 
 <script type="text/javascript">
@@ -1031,5 +1057,6 @@ output: <BR><TEXTAREA id=output_place styLe="font-family:monospace" name=output_
 </Form>
 --->
 
+<div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 </BODY>
 </HTML>
