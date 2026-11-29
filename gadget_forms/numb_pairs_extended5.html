@@ -24,7 +24,7 @@ var symbols="abcdefghijklmnopqrstuvwxyz-?"
 var digits="0123456789";
 var letter_selected=0;
 var fire_fox=!document.all;
-var dobj, solving_flag =0;
+var solving_flag =0;
 var asize = 10;
 var line_len = 90;
 var crib_entered=0;
@@ -286,6 +286,13 @@ function input_ok() {
 }
 
 
+function fit_cipher_box() {
+	var box = document.getElementById('cipher_place');
+	box.style.height = 'auto';
+	box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight)+'px'; // textarea height includes its border
+}
+document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
+
 function setup_code_pairs() {
 	var i,j,state;
 	var c,n;
@@ -478,82 +485,22 @@ function type_letter(e) {
 document.onkeydown = type_letter;
 
 function selectmouse(e) {
- var x,s;
   var fobj       = fire_fox ? e.target : event.srcElement;
-  if (fobj.className.slice(1)=="key") {
-    dobj = fobj;
-	cpos = symbols.indexOf(dobj.className.charAt(0));  
-	letter_selected=1;
+  if (fobj.className=="?key") {
 	clear_selection();
-	//reset key
-	letterblock_setup();
-	c=dobj.className.charAt(0);	
-	s= '<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:red">'+c+'</span>';
-	document.getElementById(dobj.id).innerHTML= s;
-	//next 2 lines for debugging
-	//s = "you clicked on "+c;
-	//document.debug.output_area.value= s; 	
-    return false;
-  }
-  else if (fobj.className.slice(2)=="keyblock" && letter_selected) {
-	  keep_key_flag = 0;	  
-	  dobj = fobj;
-	  letter=symbols.charAt(cpos);
-	  if ( letter == '?') // query doesn't apply to key table, should click on plaintext for query
-	  	return
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-	  cell=dobj.className.slice(0,2);
-      update_undo();
-      document.getElementById('do_redo').disabled = true;          
-	  //update key array
-	  numb_key[ cell] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-	  hide_repeats(); //crib info no longer needed
-      //next 3 lines for debugging
-	  //s = "you put it in cell "+cell+"\n";
-	  //s = s+numb_key;
-	  //document.debug.output_area.value= s; 	
-      return false;
-	  
+	letter_selected=1;
+	fobj.style.color = 'red';
+	return false;
   }
   else if (fobj.className.slice(0,5)=="plain" && letter_selected) {
-	  keep_key_flag = 0;	  
-	  dobj = fobj;
-	  x = fobj.className.slice(5);
-	  letter=symbols.charAt(cpos);
-	  letter_selected=0;	  
-	  cell = code_array[ parseInt(x)];
-	  if ( letter == '?'){ // query, find fitting words 
-	  	get_fitting_words(x);
-	  	//reset letter block
-	  	letterblock_setup();
-	  	return;
-  	}
-    update_undo();
-    document.getElementById('do_redo').disabled = true;          
-    
-	  //update key array
-	  numb_key[ cell] = letter;
-	  //reset letter block
+	  letter_selected=0;
+	  get_fitting_words(fobj.className.slice(5));
 	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-	  restore_keyblock();
-	  hide_repeats(); //crib info no longer needed
-      //next 3 lines for debugging
-	  //s = "you put it in cell "+cell+"\n";
-	  //s = s+numb_key;
-	  //document.debug.output_area.value= s; 	
-      return false;
+	  return false;
   }
-	  	  	  
   else if (fobj.className.slice(2)=="keyblock") {
+	  letter_selected=0;
+	  letterblock_setup();
 	  select_key_cell(fobj.className.slice(0,2));
 	  return false;
   }
@@ -565,21 +512,8 @@ function selectmouse(e) {
 document.onmousedown=selectmouse;
 
 function letterblock_setup() {
-	var s,i,c;
-	
-	s=''
-
-	for (i=0;i<symbols.length;i++) {
-		c = symbols.charAt(i);
-
-		s = s+'<span width="75" height="75" style="border: 2px solid white;background: white;"  >';
-		s=s+'&nbsp<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:blue">';
-		s=s+c+'</span> </span>';
-	}	
-	s=s+'<br>';	
-	document.getElementById('letterblock').innerHTML=s;	
+	document.getElementById('letterblock').innerHTML = '<span class="?key" style="color:blue; cursor:pointer; border: 2px solid black; background:white; padding:0 6px;">?</span>';
 	last_cell='';
-
 }
 
 function keyblock_setup() {
@@ -674,6 +608,7 @@ function start_over() {
 
 	input_ok();
 	document.ciphertext.cipher_place.value=code;
+	fit_cipher_box();
 	solving_flag=0;
 	keyblock_setup()	
 }	
@@ -1031,13 +966,10 @@ Ciphertext: (Type or paste cipher into this box)<BR>
 <TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>
 </div>
 </form>
-Click on one of the blue symbols below , then click on a cell in the key table or beneath a cipher pair in the box above. 
-(? symbol for possible words) <BR>
-Or click a cell in the key table or beneath a cipher pair, then type a letter (? for possible words). Delete, Backspace, hyphen or Space clears it; Esc cancels the selection.<BR>
-<!-- mark off space for letter block -->
-<div id="letterblock" class="letter_block"
-style="font-family:monospace; font-size: 17px; cursor: crosshair; border: 3px ridge black; 
-	margin-right:20px; padding:10px">
+Click a cell in the key table or beneath a cipher pair, then type a letter. Delete, Backspace, hyphen or Space clears it; Esc cancels the selection.<BR>
+For possible words, click beneath a cipher pair and type ?, or click the ? below and then click beneath a cipher pair.<BR>
+<!-- mark off space for the possible words query -->
+<div id="letterblock" style="font-family:monospace; font-size: 17px; margin-top:6px;">
 </div>
 <BR>
 Key Table:<br>
