@@ -1,72 +1,60 @@
 <!-- Two square scratchpad with column/row swapping, in javascript -->
 <!-- version 2, adds crib dragging, save to disk. -->
 <!-- version 2.1, undo-redo. -->
+<!-- version 3.0, keyboard entry, assumed plaintext, multiple cribs, safer saving, tooltips. -->
 <HTML>
 <!-- written by BION -->
 <HEAD>
 <!-- remove next (icon) line if you use this in a web app, web app has its own icon --->
 <link rel="shortcut icon" href="Bicon16_alt2.ico">
 
-<TITLE>Two-square Worksheet 2.1</TITLE>
+<TITLE>Two-square Worksheet</TITLE>
 <script type="text/javascript">
 
 // undo and redo routines and variables
 
-var undo_array = [];
-var redo_array = [];
-var undo_index = 0;
-var redo_index = 0;
+var undo_stack = [];
+var redo_stack = [];
 
-var undo_array2 = [];
-var redo_array2 = [];
+function copy_key(key) {
+	return(Object.assign({}, key));
+}
 
+function snapshot() {
+	return({ key: copy_key(play_key), key2: copy_key(play_key2), plaintext: fixed_plaintext.slice() });
+}
+
+function apply_snapshot(s) {
+	play_key = copy_key(s.key);
+	play_key2 = copy_key(s.key2);
+	fixed_plaintext = s.plaintext.slice();
+	restore_keyblock(0);
+	xlate();
+}
+
+function set_redo_state() {
+	var button = document.getElementById('redo_button');
+	if (button) button.disabled = redo_stack.length == 0;
+}
 
 function do_undo(){
-    var i,j;
-
-    if (undo_index == 0) return;
-    redo_array[redo_index] = [];
-    redo_array2[redo_index] = [];    
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		redo_array[redo_index][digits.charAt(i)+digits.charAt(j)] = play_key[ digits.charAt(i)+digits.charAt(j) ];
-		redo_array2[redo_index][digits.charAt(i)+digits.charAt(j)] = play_key2[ digits.charAt(i)+digits.charAt(j) ];        
-	}
-    redo_index++;
-    undo_index--;    
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		play_key[ digits.charAt(i)+digits.charAt(j) ] = undo_array[undo_index][digits.charAt(i)+digits.charAt(j)];
-		play_key2[ digits.charAt(i)+digits.charAt(j) ] = undo_array2[undo_index][digits.charAt(i)+digits.charAt(j)];        
-	}
-    document.getElementById('redo_button').disabled = false;
-    restore_keyblock(0);
-    xlate();
+	if (undo_stack.length == 0) return;
+	redo_stack.push(snapshot());
+	apply_snapshot(undo_stack.pop());
+	set_redo_state();
 }
+
 function do_redo(){
-    var i,j;
-    
-    if (redo_index == 0)
-        return;
-    redo_index--;
-    undo_index++;
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		play_key[ digits.charAt(i)+digits.charAt(j) ] = redo_array[redo_index][digits.charAt(i)+digits.charAt(j)];
-		play_key2[ digits.charAt(i)+digits.charAt(j) ] = redo_array2[redo_index][digits.charAt(i)+digits.charAt(j)]; 
-	}
-    restore_keyblock(0);
-    xlate();
+	if (redo_stack.length == 0) return;
+	undo_stack.push(snapshot());
+	apply_snapshot(redo_stack.pop());
+	set_redo_state();
 }
 
 function update_undo(){
-    var i,j;
-
-    undo_array[undo_index] = [];
-    undo_array2[undo_index] = [];    
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		undo_array[undo_index][digits.charAt(i)+digits.charAt(j)] = play_key[ digits.charAt(i)+digits.charAt(j) ];
-		undo_array2[undo_index][digits.charAt(i)+digits.charAt(j)] = play_key2[ digits.charAt(i)+digits.charAt(j) ];        
-	}
-    undo_index++;
-    redo_index = 0;
+	undo_stack.push(snapshot());
+	redo_stack = [];
+	set_redo_state();
 }
 
 
@@ -94,52 +82,69 @@ if (!Array.prototype.indexOf)
   };
 }
 
-var code,code_array,crib_pos,cribtext;
+var code,code_array;
+var crib_pos = -1, cribtext = ''; // crib_pos is -1 while no crib is placed
 var symbols="abcdefghiklmnopqrstuvwxyz-"; // no j
+var alphabet="abcdefghiklmnopqrstuvwxyz";
 var digits="0123456789";
 var letters="ABCDEFGHIKLMNOPQRSTUVWXYZ-"; // no J
-val_letter_selected=0;
 var fire_fox=!document.all;
 var dobj, solving_flag =0;
 var asize = 5;
 var line_len = 90;
-var crib_entered=0;
 var pair_line_limit=28;
-var last_cell;
-var old_xlation;
 
-//try associative array for key
-var play_key = new Array();
-var play_key2 = new Array();
+var play_key = {};
+var play_key2 = {};
 var rows_selected = new Array();
 var columns_selected = new Array();
 var columns_selected2 = new Array();
-var saved_play_key = new Array();
-var saved_play_key2 = new Array();
+var saved_play_key = {};
+var saved_play_key2 = {};
+
+// one entry per ciphertext letter: a typed or fixed plaintext letter, or '' where none is assumed
+var fixed_plaintext = [];
+var shown_decryption = [];
 
 var numb_reversals = 0;
-var indexed_code = [];
-var crib_len;
 
 var data;
+
+var ASSUMED_COLOR = 'green';
+var CRIB_COLOR = 'purple';
+var SELECTION_COLOR = '#80d0ff';
+var selected_plaintext_pos = -1;
+var selected_key_cell = null; // {square, cell}
+var selected_key_box_background = '';
 
 function reset_key() {
 	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
 		play_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
-		play_key2[ digits.charAt(i)+digits.charAt(j) ] = '-';		
+		play_key2[ digits.charAt(i)+digits.charAt(j) ] = '-';
 		saved_play_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
-		saved_play_key2[ digits.charAt(i)+digits.charAt(j) ] = '-';		
-		
+		saved_play_key2[ digits.charAt(i)+digits.charAt(j) ] = '-';
+
 	}
 }
 
 function input_ok() {
 	var s='Ciphertext: (Type or paste cipher into this box)<BR>';
-	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>';
-	
-	document.getElementById('outputblock').innerHTML=s;		
+	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=3 cols=90></TEXTAREA><BR>';
+
+	document.getElementById('outputblock').innerHTML=s;
+	selected_plaintext_pos = -1;
 }
 
+function fit_cipher_box() {
+	var box = document.getElementById('cipher_place');
+	box.style.height = 'auto';
+	box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight)+'px'; // textarea height includes its border
+}
+document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
+
+function numb_letters() {
+	return(2*(code_array.length-1)); // code_array ends with an empty entry
+}
 
 function setup_code_pairs() {
 	data = document.ciphertext.cipher_place.value;
@@ -159,265 +164,198 @@ function setup_code_pairs() {
 			}
 		}
 	}
+	if (code == '') return; // no cipher entered yet
 	solving_flag=1;
 	if (state) {
 		alert("Cipher has odd number of letters!");
 		solving_flag=0;
 		return;
 	}
-	code_array = code.split(' ');		
-	old_xlation = ['--'];
-	for (i = 0;i<code_array.length-1;i++)
-		old_xlation[i]= '--';
-    undo_index = redo_index = 0;                
-}	
-
-function key_lookup(c) { // see if letter pair c is represented in the keysquare
-	var c1,p1,c2,p2,pr;
-	var row1, col1,row2,col2,flag,cr,cc;
-	
-//	s = "looking up "+c;
-//	document.debug.output_area.value= s; 	
-	
-	c1 = c.charAt(0);
-	c1 = c1.toLowerCase();
-	flag = 0;
-	for (i=0;i<5;i++){
-		cr = digits.charAt(i);
-		for (j=0;j<5;j++){
-			cc = digits.charAt(j);
-			if ( play_key2[cr+cc] == c1){
-				row1 = i;
-				col1 = j;
-				flag = 1;
-				break;
-			}
-		}
-		if ( flag == 1) break;
+	code_array = code.split(' ');
+	fixed_plaintext = [];
+	shown_decryption = [];
+	for (i=0;i<numb_letters();i++) {
+		fixed_plaintext[i] = '';
+		shown_decryption[i] = '-';
 	}
-	if ( flag == 0) return(['--',['55','55']]); // letter c1 not found in key square
-//	s = "found row1 col1 ";
-//	document.debug.output_area.value= s; 	
-	
-	c2 = c.charAt(1);
-	c2 = c2.toLowerCase();	
-	flag = 0;
-	for (i=0;i<5;i++){
-		cr = digits.charAt(i);
-		for (j=0;j<5;j++){
-			cc = digits.charAt(j);
-			if ( play_key[cr+cc] == c2){
-				row2 = i;
-				col2 = j;
-				flag = 1;
-				break;
-			}
-		}
-		if ( flag == 1) break;
-	}
-	if ( flag == 0) return(['--',['55','55']]); // letter c2 not found in key square 2
-	if ( row1 == row2) { // same row, swap letters
-		r = c2+c1;
-		return ([r,[c2,c1]]); 
-	}
-	// corners of rectangle
-	
-	p1 = digits.charAt(row1);
-	p2 = digits.charAt(col2);
-	pr1 = p1+p2;
-	r = play_key[pr1];
-	p1 = digits.charAt(row2);
-	p2 = digits.charAt(col1);
-	pr2 = p1+p2;
-	r += play_key2[pr2];
-	return( [r,[pr1,pr2]] );
+	undo_stack = [];
+	redo_stack = [];
+	set_redo_state();
 }
 
+function find_letter(key, letter) {
+	for (var cell in key)
+		if (key[cell] == letter) return(cell);
+	return(null);
+}
 
+// the same-row rule (plaintext is the ciphertext reversed) is the rectangle rule with both rows equal
+function key_lookup(pair) {
+	var cell1 = find_letter(play_key2, pair.charAt(0).toLowerCase());
+	var cell2 = find_letter(play_key, pair.charAt(1).toLowerCase());
+	if (!cell1 || !cell2) return('--');
+	return(play_key[cell1.charAt(0)+cell2.charAt(1)] + play_key2[cell2.charAt(0)+cell1.charAt(1)]);
+}
+
+function in_crib(pos) {
+	return(crib_pos != -1 && pos >= crib_pos && pos < crib_pos+cribtext.length);
+}
+
+function crib_letter(pos) {
+	return(in_crib(pos) ? cribtext.charAt(pos-crib_pos) : '-');
+}
+
+function ciphertext_pair_html(pair_pos) {
+	var s = '<span data-tip="Pair '+(pair_pos+1)+' (letters '+(2*pair_pos+1)+'-'+(2*pair_pos+2)+')">';
+	for (var k=0;k<2;k++) {
+		var c = code_array[pair_pos].charAt(k);
+		s += in_crib(2*pair_pos+k) ? '<font color="red">'+c+'</font>' : c;
+	}
+	return(s+'</span>');
+}
+
+function plaintext_letter_html(pos, decrypted) {
+	var letter, color;
+	if (crib_letter(pos) != '-') {
+		letter = crib_letter(pos);
+		color = CRIB_COLOR;
+	}
+	else if (fixed_plaintext[pos] != '') {
+		letter = fixed_plaintext[pos];
+		color = ASSUMED_COLOR;
+	}
+	else {
+		letter = decrypted;
+		color = (shown_decryption[pos] != decrypted) ? 'red' : 'blue';
+		shown_decryption[pos] = decrypted;
+	}
+	return('<span id="pt'+pos+'" class="plain'+pos+'" data-tip="Letter '+(pos+1)+'" style="color:'+color+'">'+letter+'</span>');
+}
 
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_pairs;
-    var c1,c2;
-    
-    
+	var pos,numb_pairs,decryption,html,ct_line,pt_line;
+
 	if (solving_flag ==0) {
 		setup_code_pairs();
-		if (solving_flag==0) return;//odd number of letters!
+		if (solving_flag==0) return;//no cipher, or odd number of letters!
 	}
-	str='';
-	//str='<style="font-family:monospace; font-size:15px;">';
-	limit=pair_line_limit;
-	numb_pairs=code_array.length-1;//final entry not a code pair
-	if (numb_pairs<limit)
-		limit = numb_pairs;
-	pos=0;
-	cnt=0;
-	pl='';
-	while (pos<numb_pairs ) {
-		if ( crib_entered==1 && pos>= Math.floor(crib_pos/2) && pos < Math.floor( (crib_pos+cribtext.length)/2)  )  {
-            if ( (crib_pos & 1) != 0 && pos == Math.floor(crib_pos/2) ){
-                str += code_array[pos].charAt(0)+'<font color="red">'+code_array[pos].charAt(1)+' </font>';
-                pl += '-'+cribtext.charAt(0)+'&nbsp;';
-            }
-            else {
-                str = str+'<font color="red">'+code_array[pos]+' </font>';
-                pl += cribtext.slice(2*pos-crib_pos,2*pos-crib_pos+2)+'&nbsp;';
-            }
-		}
-        else if (crib_entered==1 && ((crib_pos+cribtext.length)&1) != 0 && pos == Math.floor( (crib_pos+cribtext.length)/2) ){
-                str += '<font color="red">'+code_array[pos].charAt(0)+'</font>'+code_array[pos].charAt(1)+'&nbsp;';
-                pl += cribtext.charAt(cribtext.length-1)+'-&nbsp;';
-        }
-		else if ( crib_entered==3 && pos>= Math.floor(crib_pos/2) && pos < Math.floor( (crib_pos+cribtext.length)/2)  )  { // color ciphertext crib letters only
-            if ( (crib_pos & 1) != 0 && pos == Math.floor(crib_pos/2) ){
-                str += code_array[pos].charAt(0)+'<font color="red">'+code_array[pos].charAt(1)+' </font>';
-            }
-            else {
-                str = str+'<font color="red">'+code_array[pos]+' </font>';
-            }
-            ce=code_array[pos];
-            c = key_lookup(ce);
-            c = c[0]
-            if ( old_xlation[pos] != c){
-                old_xlation[pos]=c;
-                c = '<font color="red">'+c+'</font>';
-            }
-            pl = pl+c+'&nbsp;';
-		}
-        else if (crib_entered==3 && ((crib_pos+cribtext.length)&1) != 0 && pos == Math.floor( (crib_pos+cribtext.length)/2) ){ // color ciphertext crib letters only
-                str += '<font color="red">'+code_array[pos].charAt(0)+'</font>'+code_array[pos].charAt(1)+'&nbsp;';
-            ce=code_array[pos];
-            c = key_lookup(ce);
-            c = c[0]
-            if ( old_xlation[pos] != c){
-                old_xlation[pos]=c;
-                c = '<font color="red">'+c+'</font>';
-            }
-            pl = pl+c+'&nbsp;';
-        }
-        else {
-            str = str+code_array[pos]+' ';
-    
-            ce=code_array[pos];
-            c = key_lookup(ce);
-            c = c[0]
-            if ( old_xlation[pos] != c){
-                old_xlation[pos]=c;
-                c = '<font color="red">'+c+'</font>';
-            }
-            pl = pl+c+'&nbsp;';
-        }
-		pos++;
-		cnt++;
-		if (cnt>=limit) {
-			//str=str+'\n'+pl+'\n';
-			str = str+'<br><font color="blue">'+pl+'</font><br>'
-			pl='';
-			cnt=0;
-			if (pos+pair_line_limit>numb_pairs)
-				limit = numb_pairs-pos;;
+	numb_pairs=code_array.length-1;
+	html = ct_line = pt_line = '';
+	for (pos=0;pos<numb_pairs;pos++) {
+		decryption = key_lookup(code_array[pos]);
+		ct_line += ciphertext_pair_html(pos)+' ';
+		pt_line += plaintext_letter_html(2*pos, decryption.charAt(0)) + plaintext_letter_html(2*pos+1, decryption.charAt(1)) + '&nbsp;';
+		if ((pos+1) % pair_line_limit == 0 || pos == numb_pairs-1) {
+			html += ct_line+'<br>'+pt_line+'<br>';
+			ct_line = pt_line = '';
 		}
 	}
-	if (crib_entered != 1) hide_reversals();    
-	document.getElementById('outputblock').innerHTML=str;
+	document.getElementById('outputblock').innerHTML='<div style="display:inline-block; padding:10px; background:white; white-space:nowrap;">'+html+'</div>';
+	selected_plaintext_pos = -1;
 }
+
+
+function key_cell_id(square, cell) {
+	return(cell+(square == 1 ? 'keymatrix' : 'keymatrix2'));
+}
+
+// The key cell is highlighted on its bordered box, which is the span around the cell's text
+function key_cell_box(square, cell) {
+	return(document.getElementById(key_cell_id(square, cell)).parentElement);
+}
+
+function clear_selection() {
+	if (selected_plaintext_pos != -1)
+		document.getElementById('pt'+selected_plaintext_pos).style.background = '';
+	if (selected_key_cell)
+		key_cell_box(selected_key_cell.square, selected_key_cell.cell).style.background = selected_key_box_background;
+	selected_plaintext_pos = -1;
+	selected_key_cell = null;
+}
+
+// a focused text box would otherwise take the letter typed for the selection
+function release_focus() {
+	if (document.activeElement) document.activeElement.blur();
+}
+
+function select_plaintext(pos) {
+	clear_selection();
+	release_focus();
+	selected_plaintext_pos = pos;
+	document.getElementById('pt'+pos).style.background = SELECTION_COLOR;
+}
+
+function select_key_cell(square, cell) {
+	clear_selection();
+	release_focus();
+	selected_key_cell = { square: square, cell: cell };
+	selected_key_box_background = key_cell_box(square, cell).style.background;
+	key_cell_box(square, cell).style.background = SELECTION_COLOR;
+}
+
+function set_key_cell(square, cell, letter) {
+	if (square == 1) play_key[cell] = letter;
+	else play_key2[cell] = letter;
+	document.getElementById(key_cell_id(square, cell)).textContent = letter;
+}
+
+function place_key_letter(square, cell, letter) {
+	var key = (square == 1) ? play_key : play_key2;
+	update_undo();
+	if (letter != '-') {
+		var old_cell = find_letter(key, letter);
+		if (old_cell) set_key_cell(square, old_cell, '-');
+	}
+	set_key_cell(square, cell, letter);
+	xlate();
+}
+
+function place_plaintext_letter(pos, letter) {
+	update_undo();
+	fixed_plaintext[pos] = (letter == '-') ? '' : letter;
+	xlate();
+}
+
+function type_letter(e) {
+	var letter,pos,key_cell;
+	e = e || window.event;
+	if ((selected_plaintext_pos == -1 && !selected_key_cell) || e.ctrlKey || e.altKey || e.metaKey || e.target.tagName == 'TEXTAREA')
+		return;
+	if (e.key == 'Escape') {
+		clear_selection();
+		return false;
+	}
+	letter = (e.key == 'Delete' || e.key == 'Backspace' || e.key == ' ') ? '-' : e.key.toLowerCase();
+	if (letter.length != 1 || symbols.indexOf(letter) == -1)
+		return;
+	pos = selected_plaintext_pos;
+	key_cell = selected_key_cell;
+	clear_selection();
+	if (key_cell)
+		place_key_letter(key_cell.square, key_cell.cell, letter);
+	else
+		place_plaintext_letter(pos, letter);
+	return false;
+}
+document.onkeydown = type_letter;
 
 
 function selectmouse(e)
 {
   var fobj       = fire_fox ? e.target : event.srcElement;
-  if (fobj.className.slice(1)=="key") {
-    dobj = fobj;
-	cpos = symbols.indexOf(dobj.className.charAt(0));  
-	letter_selected=1;
-	//reset key
-	letterblock_setup();
-	c=dobj.className.charAt(0);	
-	s= '<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:red">'+c+'</span>';
-	document.getElementById(dobj.id).innerHTML= s;
-	//next 2 lines for debugging
-	//s = "you clicked on "+c;
-	//document.debug.output_area.value= s; 	
-    return false;
+  if (fobj.className.slice(0,5)=="plain") {
+	  select_plaintext(parseInt(fobj.className.slice(5)));
+	  return false;
   }
-  else if (fobj.className.slice(2)=="keyblock" && letter_selected) {
-	  dobj = fobj;
-	  letter=symbols.charAt(cpos);
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-      if (crib_entered == 1) crib_entered = 3; // still color ciphertext at crib position
-	  cell=dobj.className.slice(0,2);
-	  //update key array
-      update_undo();
-      document.getElementById('redo_button').disabled = true;          
-	  //check for duplicate letters and erase old if found
-	  if ( letter != '-' ) {
-		  for (i=0;i<5;i++){
-			  c1 = digits.charAt(i);
-			  for (j=0;j<5;j++) {
-				  c2 = digits.charAt(j);
-				  if (play_key[c1+c2]==letter && c1+c2 != cell){
-		  			//delete letter at old location
-		  			c = c1+c2;
-		  			play_key[c] = '-';
-					s= '<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-					s+='-</span>';
-					document.getElementById(c+'keymatrix').innerHTML= s;
-				}
-			}
-		}
-	}						  
-	  play_key[ cell] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-      //next 2 lines for debugging
-	  //s = "you put it under pair "+cell+"\n";
-	  //document.debug.output_area.value= s; 	
-      return false;
+  else if (fobj.className.slice(2)=="keyblock") {
+	  select_key_cell(1, fobj.className.slice(0,2));
+	  return false;
   }
-  else if (fobj.className.slice(2)=="keyblock2" && letter_selected) {
-	  dobj = fobj;
-	  letter=symbols.charAt(cpos);
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-	  cell=dobj.className.slice(0,2);
-	  //update key array
-      update_undo();
-      document.getElementById('redo_button').disabled = true;          
-	  //check for duplicate letters and erase old if found
-	  if ( letter != '-' ) {
-		  for (i=0;i<5;i++){
-			  c1 = digits.charAt(i);
-			  for (j=0;j<5;j++) {
-				  c2 = digits.charAt(j);
-				  if (play_key2[c1+c2]==letter && c1+c2 != cell){
-		  			//delete letter at old location
-		  			c = c1+c2;
-		  			play_key2[c] = '-';
-					s= '<span width="75" height = "75" id ="'+c+'keymatrix2" class="'+c+'keyblock2" style="color:blue">';
-					s+='-</span>';
-					document.getElementById(c+'keymatrix2').innerHTML= s;
-				}
-			}
-		}
-	}						  
-	  play_key2[ cell] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-      //next 2 lines for debugging
-	  //s = "you put it under pair "+cell+"\n";
-	  //document.debug.output_area.value= s; 	
-      return false;
-  }  
-  else if (fobj.className.slice(1)=="keycolumn") {	  
+  else if (fobj.className.slice(2)=="keyblock2") {
+	  select_key_cell(2, fobj.className.slice(0,2));
+	  return false;
+  }
+  else if (fobj.className.slice(1)=="keycolumn") {
 	  dobj = fobj;
 	  cell=dobj.className.slice(0,1);
 	  //update columns selected array
@@ -426,18 +364,14 @@ function selectmouse(e)
 	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
 	  	s +='X</span>';
 	   }
-	  else {	   
+	  else {
 	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
 	  	s +='&nbsp</span>';
-	   }		  
-	  document.getElementById(dobj.id).innerHTML= s;	
-      //next 3 lines for debugging
-	  //s = "you put it under letter "+cell+"\n";
-	  //s = s+play_key;
-	  //document.debug.output_area.value= s; 	
-      return false;	  
+	   }
+	  document.getElementById(dobj.id).innerHTML= s;
+      return false;
   }
-  else if (fobj.className.slice(1)=="keycolumn2") {	  
+  else if (fobj.className.slice(1)=="keycolumn2") {
 	  dobj = fobj;
 	  cell=dobj.className.slice(0,1);
 	  //update columns selected array
@@ -446,18 +380,14 @@ function selectmouse(e)
 	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
 	  	s +='X</span>';
 	   }
-	  else {	   
+	  else {
 	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
 	  	s +='&nbsp</span>';
-	   }		  
-	  document.getElementById(dobj.id).innerHTML= s;	
-      //next 3 lines for debugging
-	  //s = "you put it under letter "+cell+"\n";
-	  //s = s+play_key;
-	  //document.debug.output_area.value= s; 	
-      return false;	  
+	   }
+	  document.getElementById(dobj.id).innerHTML= s;
+      return false;
   }
-  else if (fobj.className.slice(1)=="keyrow") {	  
+  else if (fobj.className.slice(1)=="keyrow") {
 	  dobj = fobj;
 	  cell=dobj.className.slice(0,1);
 	  //update rows selected array
@@ -466,41 +396,19 @@ function selectmouse(e)
 	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
 	  	s +='X</span>';
 	   }
-	  else {	   
+	  else {
 	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
 	  	s +='&nbsp</span>';
-	   }		  
-	  document.getElementById(dobj.id).innerHTML= s;		  
-      //next 3 lines for debugging
-	  //s = "you put it under letter "+cell+"\n";
-	  //s = s+play_key;
-	  //document.debug.output_area.value= s; 	
-      return false;	  
-  }	  
+	   }
+	  document.getElementById(dobj.id).innerHTML= s;
+      return false;
+  }
 }
 document.onmousedown=selectmouse;
 
-function letterblock_setup() {
-	var s,i,c;
-	
-	s=''
-
-	for (i=0;i<symbols.length;i++) {
-		c = symbols.charAt(i);
-
-		s = s+'<span width="75" height="75" style="border: 2px solid white;background: white;"  >';
-		s=s+'&nbsp<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:blue">';
-		s=s+c+'</span> </span>';
-	}	
-	s=s+'<br>';	
-	document.getElementById('letterblock').innerHTML=s;	
-	last_cell='';
-
-}
-
 function keyblock_setup() {
 	var s,i,c;
-	
+
 	s='';
 	//two columns of blank place holders
 
@@ -511,9 +419,9 @@ function keyblock_setup() {
 	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
 	s=s+'</span> </span>';
 	s=s+'<br>';
-	
+
 	for (i=0;i<5;i++) {
-		cr = digits.charAt(i);		
+		cr = digits.charAt(i);
 		//row of key block cells
 		for (j=0;j<5;j++) {
 			cc=digits.charAt(j);
@@ -531,12 +439,12 @@ function keyblock_setup() {
 			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix2" class="'+c+'keyblock2" style="color:blue">';
 			s=s+'-'+'</span> </span>';
 		}
-		
-		s=s+'&nbsp <br>';	
-	}	
-	s=s+'<br>';	
-	document.getElementById('keyblock').innerHTML=s;	
 
+		s=s+'&nbsp <br>';
+	}
+	s=s+'<br>';
+	document.getElementById('keyblock').innerHTML=s;
+	selected_key_cell = null;
 }
 
 function start_over() {
@@ -544,25 +452,26 @@ function start_over() {
 		code = document.ciphertext.cipher_place.value;
 	}
 	reset_key();
-	letterblock_setup()
+	remove_crib();
 	keyblock_setup()
 	input_ok();
 	document.ciphertext.cipher_place.value=code;
+	fit_cipher_box();
 	solving_flag=0;
-}	
+}
 
 function reset() {
 	do_erase = confirm("Erase the current cipher?")
 	if ( do_erase == true) {
 		reset_key();
-		letterblock_setup()
+		remove_crib();
 		keyblock_setup()
 		input_ok();
 		document.ciphertext.cipher_place.value='';
+		data='';
 		solving_flag=0;
-		crib_entered=0;
-	}	
-}	
+	}
+}
 
 function redirect() {
 	window.location="twosquare_lowres.html";
@@ -576,7 +485,7 @@ function screen_check() {
 
 function restore_keyblock(flag) { // if flag ==1 include yellow selection boxes
 	var s,i,c;
-	
+
 	s='';
 	//two columns of blank place holders
 	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
@@ -586,7 +495,7 @@ function restore_keyblock(flag) { // if flag ==1 include yellow selection boxes
 	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
 	s=s+'</span> </span>';
 	s=s+'<br>';
-	
+
 	for (i=0;i<5;i++) {
 		cr = digits.charAt(i);
 		//row of key block cells
@@ -608,48 +517,48 @@ function restore_keyblock(flag) { // if flag ==1 include yellow selection boxes
 			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix2" class="'+c+'keyblock2" style="color:blue">';
 			s=s+v+'</span> </span>';
 		}
-		
+
 		if (flag) {// yellow row selection box
 			s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
 			s=s+'&nbsp<span width="75" height = "75" id ="'+cr+'key_row" class="'+cr+'keyrow" style="color:yellow">';
 			s += '&nbsp</span> </span>';
 			rows_selected[cr]=0;
 		}
-		
-		s=s+'&nbsp<br>';	
-	}	
+
+		s=s+'&nbsp<br>';
+	}
 	if (flag) {//put in yellow column boxes
 
 		// yellow selection boxes
 		for (i=0;i<5;i++) {
 					c = digits.charAt(i);
 				s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column" class="'+c+'keycolumn" style="color:yellow">';			
+				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column" class="'+c+'keycolumn" style="color:yellow">';
 				s += '&nbsp</span> </span>';
 				columns_selected[c] = 0;
-		}		
-		s =s + '&nbsp &nbsp';		
+		}
+		s =s + '&nbsp &nbsp';
 		for (i=0;i<5;i++) {
 					c = digits.charAt(i);
 				s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column2" class="'+c+'keycolumn2" style="color:yellow">';			
+				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column2" class="'+c+'keycolumn2" style="color:yellow">';
 				s += '&nbsp</span> </span>';
 				columns_selected2[c] = 0;
-		}		
-		
-	} // end if flag
-	s=s+'&nbsp <br>';	
-	document.getElementById('keyblock').innerHTML=s;	
+		}
 
+	} // end if flag
+	s=s+'&nbsp <br>';
+	document.getElementById('keyblock').innerHTML=s;
+	selected_key_cell = null;
 }
-	
+
 function save_keys() {
 	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
 		saved_play_key[ digits.charAt(i)+digits.charAt(j) ] = play_key[ digits.charAt(i)+digits.charAt(j) ];
-		saved_play_key2[ digits.charAt(i)+digits.charAt(j) ] = play_key2[ digits.charAt(i)+digits.charAt(j) ]	
+		saved_play_key2[ digits.charAt(i)+digits.charAt(j) ] = play_key2[ digits.charAt(i)+digits.charAt(j) ]
 	}
 	alert("Keys saved");
-}	
+}
 
 
 function restore_keys() {
@@ -657,23 +566,23 @@ function restore_keys() {
 	if ( do_restore == true) {
 		for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
 			play_key[ digits.charAt(i)+digits.charAt(j) ] = saved_play_key[ digits.charAt(i)+digits.charAt(j) ];
-			play_key2[ digits.charAt(i)+digits.charAt(j) ] = saved_play_key2[ digits.charAt(i)+digits.charAt(j) ]	
+			play_key2[ digits.charAt(i)+digits.charAt(j) ] = saved_play_key2[ digits.charAt(i)+digits.charAt(j) ]
 		}
 		xlate();
-		restore_keyblock(0);		
+		restore_keyblock(0);
 	}
-}	
+}
 
 function set_original_buttons() {
 	str = '';
 	//str += '<INPUT onclick=save_keys(); type=button value="save current keys" >';
-	//str += '<INPUT onclick=restore_keys(); type=button value="restore saved keys" ><br><br>';	
-    str += '<INPUT onclick=do_undo(); type=button value="undo" >';
-    str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="redo" disabled ><br><br>';
-	str += '<INPUT onclick=start_over(); type=button value="start over" >';
-	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" > <br><br>';
-	str = str + '<INPUT onclick=setup_swap(); type=button value="swap rows or columns in key" >';
-	document.getElementById('button_actions').innerHTML= str;	
+	//str += '<INPUT onclick=restore_keys(); type=button value="restore saved keys" ><br><br>';
+    str += '<INPUT onclick=do_undo(); type=button value="undo" data-tip="Take back the last change to the key tables or the typed plaintext" >';
+    str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="redo" data-tip="Put back the change that was last undone"'+(redo_stack.length ? '' : ' disabled')+' ><br><br>';
+	str += '<INPUT onclick=start_over(); type=button value="start over" data-tip="Clear the key tables, typed plaintext and crib, keeping the ciphertext so it can be edited" >';
+	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" data-tip="Erase the ciphertext and everything worked out for it, to start a new cipher" > <br><br>';
+	str = str + '<INPUT onclick=setup_swap(); type=button value="swap rows or columns in key" data-tip="Exchange two rows of both key tables, or two columns of one key table" >';
+	document.getElementById('button_actions').innerHTML= str;
 }
 
 function restore_original() {
@@ -683,7 +592,7 @@ function restore_original() {
 
 function do_swap() {
 	var i,ccnt,rcnt, col1,col2,row1,row2,s,n,p;
-	
+
 	ccnt = ccnt2=rcnt=0
 	for (i=0;i<5;i++) {
 		c = digits.charAt(i);
@@ -697,7 +606,7 @@ function do_swap() {
 			else if ( ccnt2 ==1 )col2=c;
 			ccnt2 += 1;
 		}
-		
+
 		if (rows_selected[c]==1) {
 			if (rcnt==0) row1=c;
 			else if ( rcnt ==1 )row2=c;
@@ -711,9 +620,9 @@ function do_swap() {
 	if (ccnt<2 && ccnt2<2&& rcnt<2) {
 			alert("Select a PAIR of rows or a PAIR of columns in the same square!")
 			return
-	}	
+	}
 	if ( ccnt ==2) { //swap columns col1 and col2
-        update_undo();        
+        update_undo();
 		// swap columns in keysquare
 		for (i=0;i<5;i++) {
 			n = digits.charAt(i);
@@ -723,7 +632,7 @@ function do_swap() {
 		}
 	}
 	if ( ccnt2 ==2) { //swap columns col1 and col2 in second square
-        update_undo();        
+        update_undo();
 		// swap columns in keysquare
 		for (i=0;i<5;i++) {
 			n = digits.charAt(i);
@@ -731,9 +640,9 @@ function do_swap() {
 			play_key2[n+col1] = play_key2[n+col2];
 			play_key2[n+col2]=s;
 		}
-	}	
+	}
 	if ( rcnt ==2) { //swap rows row1 and row2
-        update_undo();        
+        update_undo();
 		// swap rows in keysquare
 		for (i=0;i<5;i++) {
 			n = digits.charAt(i);
@@ -743,10 +652,10 @@ function do_swap() {
 			s = play_key2[row1+n];
 			play_key2[row1+n] = play_key2[row2+n];
 			play_key2[row2+n]=s;
-			
+
 		}
-	}	
-		
+	}
+
 	xlate();
 	restore_original();
 }
@@ -754,421 +663,325 @@ function do_swap() {
 function setup_swap() {
 	str='Select a pair of rows or columns by clicking their yellow boxes. <br>';
 	str += 'Then click the swap button. <br>';
-	str += '<br><input type="button" value="Swap" onclick=do_swap()>';		
-	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original()>';	
+	str += '<br><input type="button" value="Swap" onclick=do_swap() data-tip="Exchange the two selected rows or columns">';
+	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original() data-tip="Leave the key tables as they are">';
 	document.getElementById('button_actions').innerHTML= str;
-	restore_keyblock(1);	
-}
-
-function clear_plaintext(){ 
-	var i,j;
-    reset_key()
-	restore_keyblock(0);
-	xlate();
+	restore_keyblock(1);
 }
 
 function show_reversals() {
-		str = '<id = "crib_reversals" style="visibility:visible;"><br>';
-		str +='<font color="blue"> There are '+numb_reversals+' reversed pairs at this crib position.</font><br>';
-	    document.getElementById('crib_reversals').innerHTML= str;	
+	var box = document.getElementById('crib_reversals');
+	box.innerHTML = '<br><font color="blue"> There are '+numb_reversals+' reversed pairs at this crib position.</font><br>';
+	box.style.visibility = 'visible';
+}
+
+function show_no_fit() {
+	var box = document.getElementById('crib_reversals');
+	box.innerHTML = '<br><font color="red"> The crib fits nowhere in the cipher.</font><br>';
+	box.style.visibility = 'visible';
 }
 
 function hide_reversals() {
-		str = '<id = "crib_reversals" style="visibility:hidden;"><br>';
-	    document.getElementById('crib_reversals').innerHTML= str;	
+	document.getElementById('crib_reversals').style.visibility = 'hidden';
 }
 
-function ck_crib_pos() { // crib_pos is global variable
-	var j,k,index,n1,n2,n3,n4,k1,k2,k3;
-	var c,c1,c2,c3,c4;
-	var row1,col1,row2,col2;
-	var flag,nxt_label,sq_index;
-    var i;
+// Rows are shared by both squares; columns belong to one square.
+// Every letter has a row and a column node in each square. Joining the nodes that the
+// assumed plaintext and the key tables force together must not crowd more than 5 letters
+// into a row or column, put two letters in one cell, or merge two different rows or columns.
+var ROW = 0, COL = 1;
+var ROW_ANCHOR = 100, COLUMN_ANCHOR = 105; // 5 row anchors, then 5 column anchors per square
+var numb_nodes = 115;
 
-	/* intialize array */
-	//memset(labels,-1,sizeof(labels));
-    var labels = [];
-    for (i=0;i<26;i++) {
-        labels[i] = [];
-        for (j=0;j<2;j++) {
-            labels[i][j] = []
-            for (k=0;k<2;k++)
-                labels[i][j][k] = -1;
-        }
-    }
-    var ROW = 0;
-    var COL = 1;
-    var SQ1 = 0;
-    var SQ2 = 1;
-  
-	nxt_label = 0;
-	/* start at even or odd pos?*/
-	if ( crib_pos&1) {
-		index = 1;
-        /*
-		c3 = crib[0];
-		c1 = buffer[crib_pos-1];
-		c2 = buffer[crib_pos];
-        */
-        c3 = symbols.indexOf( cribtext.charAt(0) );
-        c1 = indexed_code[crib_pos-1];
-        c2 = indexed_code[crib_pos];
-        
-		labels[c1][SQ2][COL] = labels[c3][SQ2][COL] = nxt_label++;
-		labels[c2][SQ1][ROW] = labels[c3][SQ2][ROW] = nxt_label++;
+function letter_node(letter, square, axis) {
+	return((alphabet.indexOf(letter)*2 + square)*2 + axis);
+}
+
+function key_is_consistent(plaintext) {
+	var parent = [], i, sq, k, cell, letter, pair, p1, p2, c1, c2, count = {}, occupied = {};
+
+	function find(n) {
+		while (parent[n] != n) n = parent[n] = parent[parent[n]];
+		return(n);
 	}
-	else
-		index = 0;
-	/* find cipher text letters that correspond to the crib
-		at crib_pos */
-	for (j=index;j<crib_len;j=j+2) {
-        /*
-		c1 = buffer[crib_pos+j];
-		c2 = buffer[crib_pos+j+1];
-		c3 = crib[j];
-        */
-        c3 = symbols.indexOf( cribtext.charAt(j) );
-        c1 = indexed_code[crib_pos+j];
-        c2 = indexed_code[crib_pos+j+1];
-        
-		n1 = labels[c1][SQ2][ROW];
-		n3 = labels[c3][SQ1][ROW];
-		if ( n1 == -1 && n3 == -1)
-			labels[c1][SQ2][ROW] = labels[c3][SQ1][ROW] = nxt_label++;
-		else if (n1 == -1)
-			labels[c1][SQ2][ROW] = n3;
-		else if (n3 == -1 )
-			labels[c3][SQ1][ROW] = n1;
-		else { /* both already labeled, join */
-			for (k1 = 0;k1<26;k1++) for (k2 = 0; k2<2;k2++)
-				 for (k3 = 0;k3<2;k3++)
-					if ( labels[k1][k2][k3] == n3)
-						labels[k1][k2][k3] = n1;
+	function join(a, b) {
+		parent[find(a)] = find(b);
+	}
+
+	for (i=0;i<numb_nodes;i++) parent[i] = i;
+	for (sq=0;sq<2;sq++) for (cell in play_key) {
+		letter = (sq == 0) ? play_key[cell] : play_key2[cell];
+		if (letter == '-') continue;
+		join(letter_node(letter, sq, ROW), ROW_ANCHOR + parseInt(cell.charAt(0)));
+		join(letter_node(letter, sq, COL), COLUMN_ANCHOR + 5*sq + parseInt(cell.charAt(1)));
+	}
+	for (pair=0;pair<numb_letters()/2;pair++) {
+		c1 = code_array[pair].charAt(0).toLowerCase();
+		c2 = code_array[pair].charAt(1).toLowerCase();
+		p1 = plaintext[2*pair];
+		p2 = plaintext[2*pair+1];
+		if (p1) {
+			join(letter_node(c1, 1, ROW), letter_node(p1, 0, ROW));
+			join(letter_node(c2, 0, COL), letter_node(p1, 0, COL));
 		}
-		n2 = labels[c2][SQ1][COL];
-		n3 = labels[c3][SQ1][COL];
-		if ( n2 == -1 && n3 == -1)
-			labels[c2][SQ1][COL] = labels[c3][SQ1][COL] = nxt_label++;
-		else if (n2 == -1)
-			labels[c2][SQ1][COL] = n3;
-		else if (n3 == -1 )
-			labels[c3][SQ1][COL] = n2;
-		else { /* both already labeled, join */
-			for (k1 = 0;k1<26;k1++) for (k2 = 0; k2<2;k2++)
-				 for (k3 = 0;k3<2;k3++)
-					if ( labels[k1][k2][k3] == n2)
-						labels[k1][k2][k3] = n3;
+		if (p2) {
+			join(letter_node(c1, 1, COL), letter_node(p2, 1, COL));
+			join(letter_node(c2, 0, ROW), letter_node(p2, 1, ROW));
 		}
-		if ( j==crib_len-1)  /* can't test last pair */
-			break;
-		//c4 = crib[j+1];
-        c4 = symbols.indexOf( cribtext.charAt(j+1) );
-		n1 = labels[c1][SQ2][COL];
-		n4 = labels[c4][SQ2][COL];
-		if ( n1 == -1 && n4 == -1)
-			labels[c1][SQ2][COL] = labels[c4][SQ2][COL] = nxt_label++;
-		else if (n1 == -1)
-			labels[c1][SQ2][COL] = n4;
-		else if (n4 == -1 )
-			labels[c4][SQ2][COL] = n1;
-		else { /* both already labeled, join */
-			for (k1 = 0;k1<26;k1++) for (k2 = 0; k2<2;k2++)
-				 for (k3 = 0;k3<2;k3++)
-					if ( labels[k1][k2][k3] == n4)
-						labels[k1][k2][k3] = n1;
-		}
-		n2 = labels[c2][SQ1][ROW];
-		n4 = labels[c4][SQ2][ROW];
-		if ( n2 == -1 && n4 == -1)
-			labels[c2][SQ1][ROW] = labels[c4][SQ2][ROW] = nxt_label++;
-		else if (n2 == -1)
-			labels[c2][SQ1][ROW] = n4;
-		else if (n4 == -1 )
-			labels[c4][SQ2][ROW] = n2;
-		else { /* both already labeled, join */
-			for (k1 = 0;k1<26;k1++) for (k2 = 0; k2<2;k2++)
-				 for (k3 = 0;k3<2;k3++)
-					if ( labels[k1][k2][k3] == n2)
-						labels[k1][k2][k3] = n4;
-		}
-	}/* next j */
-	/* check squares for inconsistencies */
-	for (j=0;j<nxt_label;j++) for (k1=0;k1<2;k1++) for (k2=0;k2<2;k2++) {
-		n1 = 0;
-		for (k3=0;k3<26;k3++)
-			if ( labels[k3][k1][k2] == j ) {
-				n1++;
-				if ( n1>5) {
-                    //printf("Too many labels in same row/col, pos %li\n",
-					//crib_pos);
-					return(0);
-				}
-		} /* next k3 */
-	} /* next k2,k1,j*/
-	for (k1=0;k1<2;k1++) for (j=0;j<25;j++) {
-		if ( labels[j][k1][ROW] == -1 ||
-			labels[j][k1][COL] == -1 )
-			continue;
-		for (k3 = j+1;k3<26;k3++)
-		 if ( labels[j][k1][ROW] == labels[k3][k1][ROW] &&
-			labels[j][k1][COL] == labels[k3][k1][COL] ) {
-                //printf("Different letters in same keysquare cell, pos %li\n",
-				//crib_pos);
-/*
-			printf("Letters %c and %c in sq %li\n",j+'a',k3+'a',k1);
-			printf("Label: row %li col %li\n",labels[j][k1][ROW],
-					labels[j][k1][COL]);
-			for (n1=0;n1<26;n1++)
-				printf("%c %li %li %li %li\n",
-					n1+'A',labels[n1][SQ1][ROW],
-					labels[n1][SQ1][COL],labels[n1][SQ2][ROW],
-					labels[n1][SQ2][COL]);
-*/
-			return(0);
-		}/* next k3 */
-	} /* next j,k1*/
+	}
+
+	for (i=0;i<5;i++) for (k=i+1;k<5;k++) {
+		if (find(ROW_ANCHOR+i) == find(ROW_ANCHOR+k)) return(false);
+		if (find(COLUMN_ANCHOR+i) == find(COLUMN_ANCHOR+k)) return(false);
+		if (find(COLUMN_ANCHOR+5+i) == find(COLUMN_ANCHOR+5+k)) return(false);
+	}
+	for (sq=0;sq<2;sq++) for (i=0;i<alphabet.length;i++) {
+		letter = alphabet.charAt(i);
+		var row = find(letter_node(letter, sq, ROW)), column = find(letter_node(letter, sq, COL));
+		var row_key = sq+'r'+row, column_key = sq+'c'+column, cell_key = sq+':'+row+':'+column;
+		count[row_key] = (count[row_key] || 0) + 1;
+		count[column_key] = (count[column_key] || 0) + 1;
+		if (count[row_key] > 5 || count[column_key] > 5 || cell_key in occupied) return(false);
+		occupied[cell_key] = letter;
+	}
+	return(true);
+}
+
+function crib_fits() {
+	var plaintext = fixed_plaintext.slice(), i, c, pos;
+	for (i=0;i<cribtext.length;i++) {
+		c = cribtext.charAt(i);
+		if (c == '-') continue;
+		if (plaintext[crib_pos+i] != '' && plaintext[crib_pos+i] != c) return(false);
+		plaintext[crib_pos+i] = c;
+	}
+	if (!key_is_consistent(plaintext)) return(false);
 	//count number of reversed pairs, the more there are the more likely this is correct position
 	numb_reversals = 0;
-	for (j=index;j<crib_len;j=j+2) {//index is 1 or 0 , depending in crib_pos
-		if ( j== crib_len-1) break;
-        /*
-		if (crib[j] == buffer[crib_pos+j+1] && crib[j+1] == buffer[crib_pos+j])
+	for (pos=crib_pos+(crib_pos&1); pos+1<crib_pos+cribtext.length; pos+=2) {
+		if (cribtext.charAt(pos-crib_pos) == code_array[pos/2].charAt(1).toLowerCase() &&
+			cribtext.charAt(pos+1-crib_pos) == code_array[pos/2].charAt(0).toLowerCase())
 			numb_reversals++;
-         */
-        if (symbols.indexOf( cribtext.charAt(j) ) == indexed_code[crib_pos+j+1] &&  symbols.indexOf(cribtext.charAt(j+1) ) == indexed_code[crib_pos+j])
-        	numb_reversals++;
 	}
-    return(1);
-    /*
-	printf("OK at position %li with %i reversed pairs\n",crib_pos,numb_reversals);
-	for (j=0;j<buf_len;j++) final_buffer[j] = '-'-'a';
-	for (j=0;j<crib_len;j++) final_buffer[j+crib_pos] = crib[j];
-    printf("\n");
-    for (j=0;j<buf_len;j++) {
-           printf("%c",final_buffer[j] + 'a');
-           if ( ((j+1)%50) == 0)
-                printf("\n");
-        }
-        printf("\n");
-	
-	*/
-} // end check crib pos
+	return(true);
+}
 
-
-
+function remove_crib() {
+	cribtext = '';
+	crib_pos = -1;
+	hide_reversals();
+}
 
 function drag_right() {
-	if (crib_entered==0 || crib_entered==3) {
-		enter_crib();
-		return;
-	}
-	not_found=1;	
-	crib_pos++;
-	if (crib_pos>=2*code_array.length-cribtext.length+1)
-		crib_pos=0;
-	while(crib_pos< 2*code_array.length-cribtext.length+1) {
-		if ( ck_crib_pos() ) {
-			not_found=0;
-			break; // OK!
-		}
-		crib_pos++;
-	}
-	if ( not_found ){
-		crib_entered=2; // don't show any red letters		
-		clear_plaintext();
-		return;
-	}	
-	else show_reversals();
-	//fill in plaintext
-	crib_entered=1; // show cipher letters in red
-	xlate();
-	// wait until letter entered into key matrix (not boundary) before restoring normal color
-
+	move_crib(1);
 }
 
 function drag_left(){
-	if (crib_entered==0 || crib_entered==3) {
+	move_crib(-1);
+}
+
+// Searches round the whole cipher, so dragging past either end wraps to the next position that fits
+function move_crib(step) {
+	var positions, tries;
+	if (cribtext == '') {
 		enter_crib();
 		return;
-	}	
-	not_found=1;	
-	crib_pos--;
-	if (crib_pos<0)
-		crib_pos=2*code_array.length-cribtext.length;
-	while(crib_pos>=0) {
-		if ( ck_crib_pos() ) {
-			not_found=0;
-			break; // OK!
-		}
-		crib_pos--;
 	}
-	if ( not_found ){
-		crib_entered=2; // don't show any red letters
-		clear_plaintext();
-		return;
-	}	
-	else show_reversals();
-	//fill in plaintext
-	crib_entered=1; // show cipher letters in red
+	positions = numb_letters()-cribtext.length+1;
+	if (crib_pos == -1)
+		crib_pos = (step > 0) ? positions-1 : 0;
+	for (tries=0;tries<positions;tries++) {
+		crib_pos = (crib_pos+step+positions)%positions;
+		if ( crib_fits() ) {
+			show_reversals();
+			xlate();
+			return;
+		}
+	}
+	crib_pos = -1;
+	show_no_fit();
 	xlate();
-	// wait until letter entered into key matrix (not boundary) before restoring normal color
-
 }
 
 function enter_crib(){
-    var i,indx;
+	var i,c,text = '';
 	var crib= prompt('Enter crib');
-	if (crib==' ' || crib==null)
+	if (crib==null)
 		return;
-	if (solving_flag){
-		ck=confirm('Dragging will reset the key table. Proceed?');
-		if (ck != true)
-			return;
-	}
-	if (solving_flag ==0) {
-		setup_code_pairs();
-		if (solving_flag==0) return;//odd number of digits!
-	}
-    // make global array: indexed_code and set global variable crib_len
-    indx = 0;
-    for (i=0;i<code_array.length;i++){
-        indexed_code[indx++] = letters.indexOf( code_array[i].charAt(0) );
-        indexed_code[indx++] = letters.indexOf( code_array[i].charAt(1) );
-    }
-	clear_plaintext();
-	cribtext='';
-	crib = crib.toLowerCase();	
+	crib = crib.toLowerCase();
 	for (i=0;i<crib.length;i++) {
 		c = crib.charAt(i);
 		if (symbols.indexOf(c) !=-1 ) {//allow '-' chars in crib!
-			cribtext = cribtext+c;
+			text = text+c;
 		}
 	}
-    crib_len = cribtext.length;
-	crib_pos=0;
-	not_found=1;
-	while(crib_pos< 2*code_array.length-cribtext.length+1) {
-		if ( ck_crib_pos() ) {
-			not_found=0;
-			break; // OK!
-		}
-		crib_pos++;
+	if (text == '')
+		return;
+	if (solving_flag ==0) {
+		setup_code_pairs();
+		if (solving_flag==0) return;//no cipher, or odd number of letters!
 	}
-	if ( not_found ){
-		crib_entered=2; // don't show any red letters		
-		clear_plaintext();
+	remove_crib();
+	cribtext = text;
+	move_crib(1);
+}
+
+function update_table() {
+	var i;
+	if (crib_pos == -1) {
+		xlate();
 		return;
 	}
-	else {
-		show_reversals();
-    }
-	//fill in plaintext
-	crib_entered=1; // show cipher letters in red
+	update_undo();
+	for (i=0;i<cribtext.length;i++) {
+		if (cribtext.charAt(i) != '-')
+			fixed_plaintext[crib_pos+i] = cribtext.charAt(i);
+	}
+	remove_crib();
 	xlate();
-	// wait until letter entered into key matrix (not boundary) before restoring normal color
-
 }
 
 function clear_crib_display() {
-    hide_reversals();
-    crib_entered = 0;
-    xlate();
-}    
+	remove_crib();
+	xlate();
+}
+
+function key_string(key) {
+	var i,j,str = '';
+	for (i=0;i<asize;i++) for (j=0;j<asize;j++)
+		str += key[ digits.charAt(i)+digits.charAt(j) ];
+	return(str);
+}
+
+function load_key_string(key, str) {
+	var i,j,k = 0;
+	for (i=0;i<asize;i++) for (j=0;j<asize;j++)
+		key[ digits.charAt(i)+digits.charAt(j) ] = str.charAt(k++);
+}
 
 function save_to_disk(){
-	var i,j, str;
-	
 	if (typeof(localStorage) == 'undefined' ) {
 		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
-	} 
-	else {
-		try {
-			localStorage.setItem("twosquare.cipher", data); //saves to the database, “key”, “value”
-		} catch (e) {
-			if (e == QUOTA_EXCEEDED_ERR) {
-			alert('Quota exceeded!'); //data wasn’t successfully saved due to quota exceed so throw an error
-			}
-		}
+		return;
 	}
-	str = '';
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		str +=play_key[ digits.charAt(i)+digits.charAt(j) ];
+	if (!data || solving_flag == 0) {
+		alert('No cipher to save. Enter a cipher and start solving first.');
+		return;
 	}
-	localStorage.setItem("twosquare.key", str);
-	str = '';
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		str +=play_key2[ digits.charAt(i)+digits.charAt(j) ];
+	try {
+		localStorage.setItem("twosquare.cipher", data);
+		localStorage.setItem("twosquare.key", key_string(play_key));
+		localStorage.setItem("twosquare.key2", key_string(play_key2));
+		localStorage.setItem("twosquare.plaintext", fixed_plaintext.map(function(c) { return c || '-'; }).join(''));
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
 	}
-	localStorage.setItem("twosquare.key2", str);
 	alert("Work saved on disk");
-
 }
 
 function get_from_disk(){
-	var s,i,j,k;
-    var temp;
+	var cipher,key,key2,plaintext,damaged = [];
 
-	temp = localStorage.getItem("twosquare.cipher");
-	if (temp == undefined){
+	try {
+		cipher = localStorage.getItem("twosquare.cipher");
+		key = localStorage.getItem("twosquare.key");
+		key2 = localStorage.getItem("twosquare.key2");
+		plaintext = localStorage.getItem("twosquare.plaintext");
+	} catch (e) {
+		alert('Work not retrieved: '+e.message);
+		return;
+	}
+	// older versions could save the literal string "undefined" before any cipher was entered
+	if (cipher == null || cipher == 'undefined'){
 		alert("No cipher stored");
 		return
 	}
-    data = temp;
 	reset_key();
-	letterblock_setup();
-	keyblock_setup();
+	remove_crib();
 	set_original_buttons();
-	//set_crib_buttons();
-	
-	document.ciphertext.cipher_place.value=data;
+	keyblock_setup();
+	input_ok();
+	document.ciphertext.cipher_place.value=cipher;
+	fit_cipher_box();
 	solving_flag=0;
-	crib_entered=0;
-	pair_setup=0;
-	start_over();
 	xlate();
-	s = localStorage.getItem("twosquare.key");
-	k=0;
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		play_key[ digits.charAt(i)+digits.charAt(j) ]= s.charAt(k);
-		k++;
+	if (solving_flag==0) return;
+	if (key != null && key2 != null && key.length == asize*asize && key2.length == asize*asize) {
+		load_key_string(play_key, key);
+		load_key_string(play_key2, key2);
 	}
-	
-	s = localStorage.getItem("twosquare.key2");	
-	k=0;
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		play_key2[ digits.charAt(i)+digits.charAt(j) ]= s.charAt(k);
-		k++;
-	}
+	else
+		damaged.push('key tables');
+	// saves from version 2.1 have no plaintext
+	if (plaintext != null && plaintext.length == numb_letters())
+		fixed_plaintext = plaintext.split('').map(function(c) { return c == '-' ? '' : c; });
+	else if (plaintext != null)
+		damaged.push('typed plaintext');
+	if (damaged.length)
+		alert('Saved work is missing or damaged ('+damaged.join(', ')+'). The cipher was loaded without it.');
 	restore_keyblock(0);
 	xlate();
 }
 
 function clear_disk(){
-	localStorage.removeItem("twosquare.cipher");
-	localStorage.removeItem("twosquare.key");	
-	localStorage.removeItem("twosquare.key2");		
+	try {
+		localStorage.removeItem("twosquare.cipher");
+		localStorage.removeItem("twosquare.key");
+		localStorage.removeItem("twosquare.key2");
+		localStorage.removeItem("twosquare.plaintext");
+	} catch (e) {
+		alert('Work not cleared: '+e.message);
+		return;
+	}
 	alert("work cleared from disk");
 }
 
+var tooltip_timer;
+
+// a delay keeps tooltips from flashing up as the cursor passes over the buttons
+function schedule_tooltip(e) {
+	var target = e.target.closest ? e.target.closest('[data-tip]') : null;
+	hide_tooltip();
+	if (!target) return;
+	tooltip_timer = setTimeout(function() {
+		var tooltip = document.getElementById('tooltip');
+		var box = target.getBoundingClientRect();
+		tooltip.textContent = target.getAttribute('data-tip');
+		tooltip.style.left = (box.left + window.scrollX) + 'px';
+		tooltip.style.top = (box.bottom + window.scrollY + 6) + 'px';
+		tooltip.style.visibility = 'visible';
+	}, 800);
+}
+
+function hide_tooltip() {
+	clearTimeout(tooltip_timer);
+	document.getElementById('tooltip').style.visibility = 'hidden';
+}
+
+document.addEventListener('mouseover', schedule_tooltip);
+document.addEventListener('mousedown', hide_tooltip);
 
 </script>
 </HEAD>
 <BODY bgcolor="Silver">
-<center><span style="font-weight:bold;">Two-square Worksheet 2.0</span></center><br>
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" data-tip="Show the name and version of this worksheet" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Two-Square Worksheet</b><br>
+Version 3.0 (THE BRUIN, November 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
+<center><span style="font-weight:bold;">Two-square Worksheet</span></center><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 15px; height:200px; margin-right:100px; padding: 10px; background:white;">
+style="font-family:monospace; font-size: 15px; margin-right:100px; overflow-x:auto; cursor: crosshair;">
 Ciphertext: (Type or paste cipher into this box)<BR>
-<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>
+<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=3 cols=90></TEXTAREA><BR>
 </div>
 </form>
-Click on one of the blue symbols below , then click on a cell inside one of the key tables.<BR>
-<!-- mark off space for letter block -->
-<div id="letterblock" class="letter_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; border: 3px ridge black; 
-	margin-right:20px; padding:10px">
-</div>
+Click a cell in a key table or a plaintext letter beneath a cipher pair, then type a letter. Delete, Backspace, hyphen or Space clears it; Esc cancels the selection.<BR>
+Plaintext colours: <font color="blue">blue</font> comes from the key tables (<font color="red">red</font> when it just changed), <font color="green">green</font> is typed or fixed by Update table, <font color="purple">purple</font> is the crib.<BR>
 <BR>
 Key Tables:<br>
 <!-- mark off space for key block -->
@@ -1186,24 +999,24 @@ style="float:left; margin-left:50px; margin-top:30px;">
 <!-- container for crib dragging -->
 <div id="cribblock"
 style="float:left; margin-left:50px; margin-top:30px;">
-<INPUT onclick=enter_crib(); type=button value="Enter a crib" >
+<INPUT onclick=enter_crib(); type=button value="Enter a crib" data-tip="Enter a probable word; it is placed at the first position that fits the typed plaintext and the key tables" >
+<INPUT onclick=update_table(); type=button value="Update table" data-tip="Keep the placed crib as fixed plaintext; later cribs must fit around it and the letters in the key tables. With no crib placed, set out the ciphertext typed in the box as cipher pairs with plaintext beneath" >
 <br>
-<INPUT onclick=drag_left(); type=button value="<- (crib left)" >
-<INPUT onclick=drag_right(); type=button value="(crib right) ->" >
+<INPUT onclick=drag_left(); type=button value="<- (crib left)" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick=drag_right(); type=button value="(crib right) ->" data-tip="Move the crib to the next position that fits" >
 <br>	<span id="crib_reversals"	style="visibility: hidden;"> </span>
-<br> <INPUT onclick=clear_crib_display(); type=button value="clear crib display" >
+<br> <INPUT onclick=clear_crib_display(); type=button value="clear crib display" data-tip="Remove the crib that is not yet fixed by Update table" >
 </div>
 
 <div style="clear:left;">
-<INPUT onclick=save_to_disk(); type=button value="save work to disk" >
-<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >
-<INPUT onclick=clear_disk(); type=button value="clear work from disk" >
+<INPUT onclick=save_to_disk(); type=button value="save work to disk" data-tip="Save the ciphertext, key tables and typed plaintext in this browser, replacing any earlier save" >
+<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" data-tip="Reload the ciphertext, key tables and typed plaintext last saved in this browser" >
+<INPUT onclick=clear_disk(); type=button value="clear work from disk" data-tip="Delete the saved work from this browser" >
 </div>
 
 <script type="text/javascript">
 //screen_check();
 reset_key();
-letterblock_setup();
 keyblock_setup();
 set_original_buttons();
 </script>
@@ -1218,5 +1031,6 @@ output: <BR><TEXTAREA id=output_place styLe="font-family:monospace" name=output_
 </Form>
 -->
 
+<div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 </BODY>
 </HTML>
