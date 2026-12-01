@@ -25,8 +25,8 @@ function snapshot() {
 }
 
 function apply_snapshot(s) {
-	play_key = copy_key(s.key);
-	play_key2 = copy_key(s.key2);
+	play_key = fit_key(1, s.key);
+	play_key2 = fit_key(2, s.key2);
 	fixed_plaintext = s.plaintext.slice();
 	restore_keyblock(0);
 	xlate();
@@ -86,21 +86,22 @@ var code,code_array;
 var crib_pos = -1, cribtext = ''; // crib_pos is -1 while no crib is placed
 var symbols="abcdefghiklmnopqrstuvwxyz-"; // no j
 var alphabet="abcdefghiklmnopqrstuvwxyz";
-var digits="0123456789";
-var letters="ABCDEFGHIKLMNOPQRSTUVWXYZ-"; // no J
 var fire_fox=!document.all;
 var dobj, solving_flag =0;
-var asize = 5;
+var asize = 10;
 var line_len = 90;
 var pair_line_limit=28;
 
 var play_key = {};
 var play_key2 = {};
-var rows_selected = new Array();
-var columns_selected = new Array();
-var columns_selected2 = new Array();
-var saved_play_key = {};
-var saved_play_key2 = {};
+var merge_mode = false;
+// ids of the clicked yellow boxes in click order, e.g. 'row_-1', 'column2_10'
+var selected_lines = [];
+
+// Rows are shared by both key tables. The left table grows leftward and the right table rightward.
+// Cells keep the coordinates of the first 10x10 tables, so added rows and columns are numbered
+// below 0 or from 10 up, and a saved undo step still names the right cells after the tables grow.
+var first_row, last_row, first_column, last_column2;
 
 // one entry per ciphertext letter: a typed or fixed plaintext letter, or '' where none is assumed
 var fixed_plaintext = [];
@@ -117,14 +118,52 @@ var selected_plaintext_pos = -1;
 var selected_key_cell = null; // {square, cell}
 var selected_key_box_background = '';
 
-function reset_key() {
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		play_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
-		play_key2[ digits.charAt(i)+digits.charAt(j) ] = '-';
-		saved_play_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
-		saved_play_key2[ digits.charAt(i)+digits.charAt(j) ] = '-';
+function cell_name(row, column) {
+	return(row+','+column);
+}
 
-	}
+function cell_row(cell) {
+	return(parseInt(cell.split(',')[0]));
+}
+
+function cell_column(cell) {
+	return(parseInt(cell.split(',')[1]));
+}
+
+function index_range(first, last) {
+	var indexes = [];
+	for (var i=first;i<=last;i++) indexes.push(i);
+	return(indexes);
+}
+
+function key_rows() {
+	return(index_range(first_row, last_row));
+}
+
+function key_columns(square) {
+	return(square == 1 ? index_range(first_column, asize-1) : index_range(0, last_column2));
+}
+
+function key_cells(square) {
+	var cells = [];
+	key_rows().forEach(function(row) {
+		key_columns(square).forEach(function(column) { cells.push(cell_name(row, column)); });
+	});
+	return(cells);
+}
+
+// a key holding exactly the table's current cells, each with its letter from letters where it has one
+function fit_key(square, letters) {
+	var key = {};
+	key_cells(square).forEach(function(cell) { key[cell] = letters[cell] || '-'; });
+	return(key);
+}
+
+function reset_key() {
+	first_row = first_column = 0;
+	last_row = last_column2 = asize-1;
+	play_key = fit_key(1, {});
+	play_key2 = fit_key(2, {});
 }
 
 function input_ok() {
@@ -148,12 +187,12 @@ function numb_letters() {
 
 function setup_code_pairs() {
 	data = document.ciphertext.cipher_place.value;
-	data = data.toUpperCase();
+	data = data.toUpperCase().replace(/J/g, 'I'); // the cipher's squares have no J
 	state=0;
 	code = '';
 	for (i=0;i<data.length;i++) {
 		c = data.charAt(i);
-		if ( letters.indexOf(c) >-1 && letters.indexOf(c) < 26) {
+		if (alphabet.indexOf(c.toLowerCase()) > -1) {
 			if (state==0) {
 				code = code+c;
 				state=1;
@@ -194,7 +233,7 @@ function key_lookup(pair) {
 	var cell1 = find_letter(play_key2, pair.charAt(0).toLowerCase());
 	var cell2 = find_letter(play_key, pair.charAt(1).toLowerCase());
 	if (!cell1 || !cell2) return('--');
-	return(play_key[cell1.charAt(0)+cell2.charAt(1)] + play_key2[cell2.charAt(0)+cell1.charAt(1)]);
+	return(play_key[cell_name(cell_row(cell1), cell_column(cell2))] + play_key2[cell_name(cell_row(cell2), cell_column(cell1))]);
 }
 
 function in_crib(pos) {
@@ -246,7 +285,7 @@ function xlate() {
 		ct_line += ciphertext_pair_html(pos)+' ';
 		pt_line += plaintext_letter_html(2*pos, decryption.charAt(0)) + plaintext_letter_html(2*pos+1, decryption.charAt(1)) + '&nbsp;';
 		if ((pos+1) % pair_line_limit == 0 || pos == numb_pairs-1) {
-			html += ct_line+'<br>'+pt_line+'<br>';
+			html += (html ? '<br>' : '')+ct_line+'<br>'+pt_line+'<br>';
 			ct_line = pt_line = '';
 		}
 	}
@@ -256,7 +295,7 @@ function xlate() {
 
 
 function key_cell_id(square, cell) {
-	return(cell+(square == 1 ? 'keymatrix' : 'keymatrix2'));
+	return('key'+square+'_'+cell);
 }
 
 // The key cell is highlighted on its bordered box, which is the span around the cell's text
@@ -347,104 +386,86 @@ function selectmouse(e)
 	  select_plaintext(parseInt(fobj.className.slice(5)));
 	  return false;
   }
-  else if (fobj.className.slice(2)=="keyblock") {
-	  select_key_cell(1, fobj.className.slice(0,2));
+  else if (fobj.className=="keycell") {
+	  select_key_cell(parseInt(fobj.dataset.square), fobj.dataset.cell);
 	  return false;
   }
-  else if (fobj.className.slice(2)=="keyblock2") {
-	  select_key_cell(2, fobj.className.slice(0,2));
+  else if (fobj.className=="selectbox") {
+	  select_line(fobj.id);
 	  return false;
-  }
-  else if (fobj.className.slice(1)=="keycolumn") {
-	  dobj = fobj;
-	  cell=dobj.className.slice(0,1);
-	  //update columns selected array
-	  columns_selected[ cell] ^= 1;
-	  if (columns_selected[ cell]==1) {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
-	  	s +='X</span>';
-	   }
-	  else {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
-	  	s +='&nbsp</span>';
-	   }
-	  document.getElementById(dobj.id).innerHTML= s;
-      return false;
-  }
-  else if (fobj.className.slice(1)=="keycolumn2") {
-	  dobj = fobj;
-	  cell=dobj.className.slice(0,1);
-	  //update columns selected array
-	  columns_selected2[ cell] ^= 1;
-	  if (columns_selected2[ cell]==1) {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
-	  	s +='X</span>';
-	   }
-	  else {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
-	  	s +='&nbsp</span>';
-	   }
-	  document.getElementById(dobj.id).innerHTML= s;
-      return false;
-  }
-  else if (fobj.className.slice(1)=="keyrow") {
-	  dobj = fobj;
-	  cell=dobj.className.slice(0,1);
-	  //update rows selected array
-	  rows_selected[ cell] ^= 1;
-	  if (rows_selected[ cell]==1) {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
-	  	s +='X</span>';
-	   }
-	  else {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
-	  	s +='&nbsp</span>';
-	   }
-	  document.getElementById(dobj.id).innerHTML= s;
-      return false;
   }
 }
 document.onmousedown=selectmouse;
 
-function keyblock_setup() {
-	var s,i,c;
+var QUADRANT_TINT = '#dcdcdc';
 
-	s='';
-	//two columns of blank place holders
+function key_cell_style(square, row, column) {
+	var half = asize/2;
+	var tinted = row >= half && row < asize && (square == 1 ? column >= half : column < half);
+	return('border: 1px solid black; background: '+(tinted ? QUADRANT_TINT : 'white')+';');
+}
 
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s=s+'<br>';
+// in selection mode the + buttons are hidden rather than left out, so the key tables keep their place
+function grow_button(action, tip, hidden) {
+	return('<input type="button" value="+" onclick="'+action+'" data-tip="'+tip+'" style="margin:4px;'+(hidden ? ' visibility:hidden;' : '')+'">');
+}
 
-	for (i=0;i<5;i++) {
-		cr = digits.charAt(i);
-		//row of key block cells
-		for (j=0;j<5;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-			s=s+'-'+'</span> </span>';
-		}
-		s =s + '&nbsp &nbsp';
-		//second row of key block cells
-		for (j=0;j<5;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix2" class="'+c+'keyblock2" style="color:blue">';
-			s=s+'-'+'</span> </span>';
-		}
+function selection_box_html(id) {
+	return('<span style="border: 1px solid black; background: yellow;">&nbsp<span id="'+id+'" class="selectbox">&nbsp</span>&nbsp</span>');
+}
 
-		s=s+'&nbsp <br>';
-	}
-	s=s+'<br>';
-	document.getElementById('keyblock').innerHTML=s;
+function key_table_html(square, selecting) {
+	var key = (square == 1) ? play_key : play_key2;
+	var s = '<div style="text-align:center;">'+grow_button('add_row_above()', 'Add an empty row above the top row of both key tables', selecting)+'</div>';
+	key_rows().forEach(function(row) {
+		key_columns(square).forEach(function(column) {
+			var cell = cell_name(row, column);
+			s += '<span style="'+key_cell_style(square, row, column)+'">&nbsp<span id="'+key_cell_id(square, cell)+'" class="keycell" data-square="'+square+'" data-cell="'+cell+'" style="color:blue">'+key[cell]+'</span>&nbsp</span>';
+		});
+		if (selecting && square == 2) s += selection_box_html('row_'+row);
+		s += '<br>';
+	});
+	if (selecting)
+		key_columns(square).forEach(function(column) { s += selection_box_html('column'+square+'_'+column); });
+	s += '<div style="text-align:center;">'+grow_button('add_row_below()', 'Add an empty row below the bottom row of both key tables', selecting)+'</div>';
+	return('<div style="white-space:nowrap;">'+s+'</div>');
+}
+
+function restore_keyblock(selecting) {
+	document.getElementById('keyblock').innerHTML = '<div style="display:flex; align-items:center;">'
+		+ grow_button('add_column_left()', 'Add an empty column to the left of the left key table', selecting)
+		+ key_table_html(1, selecting)
+		+ '<span style="width:24px;"></span>'
+		+ key_table_html(2, selecting)
+		+ grow_button('add_column_right()', 'Add an empty column to the right of the right key table', selecting)
+		+ '</div>';
 	selected_key_cell = null;
+}
+
+function refit_keys() {
+	play_key = fit_key(1, play_key);
+	play_key2 = fit_key(2, play_key2);
+	restore_keyblock(0);
+}
+
+function add_row_above() {
+	first_row--;
+	refit_keys();
+}
+
+function add_row_below() {
+	last_row++;
+	refit_keys();
+}
+
+function add_column_left() {
+	first_column--;
+	refit_keys();
+}
+
+function add_column_right() {
+	last_column2++;
+	refit_keys();
 }
 
 function start_over() {
@@ -453,7 +474,7 @@ function start_over() {
 	}
 	reset_key();
 	remove_crib();
-	keyblock_setup()
+	restore_keyblock(0);
 	input_ok();
 	document.ciphertext.cipher_place.value=code;
 	fit_cipher_box();
@@ -465,7 +486,7 @@ function reset() {
 	if ( do_erase == true) {
 		reset_key();
 		remove_crib();
-		keyblock_setup()
+		restore_keyblock(0);
 		input_ok();
 		document.ciphertext.cipher_place.value='';
 		data='';
@@ -483,179 +504,75 @@ function screen_check() {
 	}
 }
 
-function restore_keyblock(flag) { // if flag ==1 include yellow selection boxes
-	var s,i,c;
-
-	s='';
-	//two columns of blank place holders
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s=s+'<br>';
-
-	for (i=0;i<5;i++) {
-		cr = digits.charAt(i);
-		//row of key block cells
-		for (j=0;j<5;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			v = play_key[c];
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-			s += v+'</span> </span>';
-		}
-		s =s + '&nbsp &nbsp';
-		//second row of key block cells
-		for (j=0;j<5;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			v = play_key2[c];
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix2" class="'+c+'keyblock2" style="color:blue">';
-			s=s+v+'</span> </span>';
-		}
-
-		if (flag) {// yellow row selection box
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+cr+'key_row" class="'+cr+'keyrow" style="color:yellow">';
-			s += '&nbsp</span> </span>';
-			rows_selected[cr]=0;
-		}
-
-		s=s+'&nbsp<br>';
-	}
-	if (flag) {//put in yellow column boxes
-
-		// yellow selection boxes
-		for (i=0;i<5;i++) {
-					c = digits.charAt(i);
-				s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column" class="'+c+'keycolumn" style="color:yellow">';
-				s += '&nbsp</span> </span>';
-				columns_selected[c] = 0;
-		}
-		s =s + '&nbsp &nbsp';
-		for (i=0;i<5;i++) {
-					c = digits.charAt(i);
-				s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column2" class="'+c+'keycolumn2" style="color:yellow">';
-				s += '&nbsp</span> </span>';
-				columns_selected2[c] = 0;
-		}
-
-	} // end if flag
-	s=s+'&nbsp <br>';
-	document.getElementById('keyblock').innerHTML=s;
-	selected_key_cell = null;
-}
-
-function save_keys() {
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		saved_play_key[ digits.charAt(i)+digits.charAt(j) ] = play_key[ digits.charAt(i)+digits.charAt(j) ];
-		saved_play_key2[ digits.charAt(i)+digits.charAt(j) ] = play_key2[ digits.charAt(i)+digits.charAt(j) ]
-	}
-	alert("Keys saved");
-}
-
-
-function restore_keys() {
-	do_restore = confirm("Restore saved keys?")
-	if ( do_restore == true) {
-		for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-			play_key[ digits.charAt(i)+digits.charAt(j) ] = saved_play_key[ digits.charAt(i)+digits.charAt(j) ];
-			play_key2[ digits.charAt(i)+digits.charAt(j) ] = saved_play_key2[ digits.charAt(i)+digits.charAt(j) ]
-		}
-		xlate();
-		restore_keyblock(0);
-	}
-}
-
 function set_original_buttons() {
-	str = '';
-	//str += '<INPUT onclick=save_keys(); type=button value="save current keys" >';
-	//str += '<INPUT onclick=restore_keys(); type=button value="restore saved keys" ><br><br>';
-    str += '<INPUT onclick=do_undo(); type=button value="undo" data-tip="Take back the last change to the key tables or the typed plaintext" >';
-    str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="redo" data-tip="Put back the change that was last undone"'+(redo_stack.length ? '' : ' disabled')+' ><br><br>';
-	str += '<INPUT onclick=start_over(); type=button value="start over" data-tip="Clear the key tables, typed plaintext and crib, keeping the ciphertext so it can be edited" >';
-	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" data-tip="Erase the ciphertext and everything worked out for it, to start a new cipher" > <br><br>';
-	str = str + '<INPUT onclick=setup_swap(); type=button value="swap rows or columns in key" data-tip="Exchange two rows of both key tables, or two columns of one key table" >';
-	document.getElementById('button_actions').innerHTML= str;
+	document.getElementById('selection_actions').style.display = 'none';
+	document.getElementById('button_actions').style.display = 'block';
+}
+
+function show_selection_actions(html) {
+	document.getElementById('selection_actions').innerHTML = html;
+	document.getElementById('selection_actions').style.display = 'block';
+	document.getElementById('button_actions').style.display = 'none';
 }
 
 function restore_original() {
+	merge_mode = false;
 	set_original_buttons();
 	restore_keyblock(0);
 }
 
+function line_kind(line) {
+	return(line.split('_')[0]);
+}
+
+// a row runs across both key tables; a column lies in its own table
+function line_cells(line) {
+	var kind = line_kind(line), index = parseInt(line.split('_')[1]), cells = [];
+	if (kind == 'row') {
+		key_columns(1).forEach(function(column) { cells.push({ key: play_key, cell: cell_name(index, column) }); });
+		key_columns(2).forEach(function(column) { cells.push({ key: play_key2, cell: cell_name(index, column) }); });
+	}
+	else {
+		var key = (kind == 'column1') ? play_key : play_key2;
+		key_rows().forEach(function(row) { cells.push({ key: key, cell: cell_name(row, index) }); });
+	}
+	return(cells);
+}
+
+function two_lines_of_one_kind() {
+	return(selected_lines.length == 2 && line_kind(selected_lines[0]) == line_kind(selected_lines[1]));
+}
+
+function select_line(line) {
+	var position = selected_lines.indexOf(line);
+	if (position >= 0) {
+		selected_lines.splice(position, 1);
+		document.getElementById(line).innerHTML = '&nbsp';
+	}
+	else if (merge_mode && selected_lines.length == 2) {
+		alert('Exactly two rows/columns should be selected.');
+		return;
+	}
+	else selected_lines.push(line);
+	selected_lines.forEach(function(selected, i) { document.getElementById(selected).textContent = merge_mode ? i+1 : 'X'; });
+}
+
 function do_swap() {
-	var i,ccnt,rcnt, col1,col2,row1,row2,s,n,p;
-
-	ccnt = ccnt2=rcnt=0
-	for (i=0;i<5;i++) {
-		c = digits.charAt(i);
-		if (columns_selected[c]==1) {
-			if (ccnt==0) col1=c;
-			else if ( ccnt ==1 )col2=c;
-			ccnt += 1;
-		}
-		if (columns_selected2[c]==1) {
-			if (ccnt2==0) col1=c;
-			else if ( ccnt2 ==1 )col2=c;
-			ccnt2 += 1;
-		}
-
-		if (rows_selected[c]==1) {
-			if (rcnt==0) row1=c;
-			else if ( rcnt ==1 )row2=c;
-			rcnt += 1;
-		}
+	if (selected_lines.length > 2) {
+		alert("Too many rows/columns selected!");
+		return;
 	}
-	if (ccnt+rcnt+ccnt2>2) {
-			alert("Too many rows/columns selected!")
-			return
+	if (!two_lines_of_one_kind()) {
+		alert("Select a PAIR of rows or a PAIR of columns in the same square!");
+		return;
 	}
-	if (ccnt<2 && ccnt2<2&& rcnt<2) {
-			alert("Select a PAIR of rows or a PAIR of columns in the same square!")
-			return
-	}
-	if ( ccnt ==2) { //swap columns col1 and col2
-        update_undo();
-		// swap columns in keysquare
-		for (i=0;i<5;i++) {
-			n = digits.charAt(i);
-			s = play_key[n+col1];
-			play_key[n+col1] = play_key[n+col2];
-			play_key[n+col2]=s;
-		}
-	}
-	if ( ccnt2 ==2) { //swap columns col1 and col2 in second square
-        update_undo();
-		// swap columns in keysquare
-		for (i=0;i<5;i++) {
-			n = digits.charAt(i);
-			s = play_key2[n+col1];
-			play_key2[n+col1] = play_key2[n+col2];
-			play_key2[n+col2]=s;
-		}
-	}
-	if ( rcnt ==2) { //swap rows row1 and row2
-        update_undo();
-		// swap rows in keysquare
-		for (i=0;i<5;i++) {
-			n = digits.charAt(i);
-			s = play_key[row1+n];
-			play_key[row1+n] = play_key[row2+n];
-			play_key[row2+n]=s;
-			s = play_key2[row1+n];
-			play_key2[row1+n] = play_key2[row2+n];
-			play_key2[row2+n]=s;
-
-		}
-	}
-
+	var first = line_cells(selected_lines[0]), second = line_cells(selected_lines[1]);
+	update_undo();
+	first.forEach(function(a, i) {
+		var b = second[i], letter = a.key[a.cell];
+		a.key[a.cell] = b.key[b.cell];
+		b.key[b.cell] = letter;
+	});
 	xlate();
 	restore_original();
 }
@@ -665,42 +582,81 @@ function setup_swap() {
 	str += 'Then click the swap button. <br>';
 	str += '<br><input type="button" value="Swap" onclick=do_swap() data-tip="Exchange the two selected rows or columns">';
 	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original() data-tip="Leave the key tables as they are">';
-	document.getElementById('button_actions').innerHTML= str;
+	show_selection_actions(str);
 	restore_keyblock(1);
+	selected_lines = [];
+}
+
+function setup_merge() {
+	str = 'Click the yellow box of the row or column to merge from (1), <br>';
+	str += 'then the one to merge into (2). Then click the merge button. <br>';
+	str += '<br><input type="button" value="Merge" onclick=do_merge() data-tip="Move the letters of row/column 1 into row/column 2">';
+	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original() data-tip="Leave the key tables as they are">';
+	show_selection_actions(str);
+	restore_keyblock(1);
+	merge_mode = true;
+	selected_lines = [];
+}
+
+function do_merge() {
+	if (!two_lines_of_one_kind()) {
+		alert('Select two rows, or two columns of the same key table.');
+		return;
+	}
+	var sources = line_cells(selected_lines[0]), destinations = line_cells(selected_lines[1]);
+	var taken = sources.filter(function(source, i) {
+		var destination = destinations[i];
+		return(source.key[source.cell] != '-' && destination.key[destination.cell] != '-');
+	});
+	if (taken.length) {
+		alert('Merge failed: '+taken.length+' destination cell(s) already hold a letter.');
+		return;
+	}
+	update_undo();
+	sources.forEach(function(source, i) {
+		var destination = destinations[i];
+		if (source.key[source.cell] == '-') return;
+		destination.key[destination.cell] = source.key[source.cell];
+		source.key[source.cell] = '-';
+	});
+	xlate();
+	restore_original();
 }
 
 function show_reversals() {
 	var box = document.getElementById('crib_reversals');
-	box.innerHTML = '<br><font color="blue"> There are '+numb_reversals+' reversed pairs at this crib position.</font><br>';
-	box.style.visibility = 'visible';
+	box.innerHTML = '<font color="blue"> There are '+numb_reversals+' reversed pairs at this crib position.</font>';
+	box.style.display = 'block';
 }
 
 function show_no_fit() {
 	var box = document.getElementById('crib_reversals');
-	box.innerHTML = '<br><font color="red"> The crib fits nowhere in the cipher.</font><br>';
-	box.style.visibility = 'visible';
+	box.innerHTML = '<font color="red"> The crib fits nowhere in the cipher.</font>';
+	box.style.display = 'block';
 }
 
 function hide_reversals() {
-	document.getElementById('crib_reversals').style.visibility = 'hidden';
+	document.getElementById('crib_reversals').style.display = 'none';
 }
 
 // Rows are shared by both squares; columns belong to one square.
 // Every letter has a row and a column node in each square. Joining the nodes that the
-// assumed plaintext and the key tables force together must not crowd more than 5 letters
-// into a row or column, put two letters in one cell, or merge two different rows or columns.
+// assumed plaintext and the key tables force together must not crowd more letters into a
+// row or column than the cipher's 5x5 squares hold, or put two letters in one cell.
+// The key tables are a work space, so two of their rows or columns may turn out
+// to be the same row or column of the cipher's squares.
 var ROW = 0, COL = 1;
-var ROW_ANCHOR = 100, COLUMN_ANCHOR = 105; // 5 row anchors, then 5 column anchors per square
-var numb_nodes = 115;
+var CIPHER_SQUARE_SIZE = 5;
 
 function letter_node(letter, square, axis) {
 	return((alphabet.indexOf(letter)*2 + square)*2 + axis);
 }
 
 function key_is_consistent(plaintext) {
-	var parent = [], i, sq, k, cell, letter, pair, p1, p2, c1, c2, count = {}, occupied = {};
+	var parent = {}, i, sq, key, cell, letter, pair, p1, p2, c1, c2, count = {}, occupied = {};
 
 	function find(n) {
+		if (!(n in parent)) parent[n] = n;
 		while (parent[n] != n) n = parent[n] = parent[parent[n]];
 		return(n);
 	}
@@ -708,12 +664,14 @@ function key_is_consistent(plaintext) {
 		parent[find(a)] = find(b);
 	}
 
-	for (i=0;i<numb_nodes;i++) parent[i] = i;
-	for (sq=0;sq<2;sq++) for (cell in play_key) {
-		letter = (sq == 0) ? play_key[cell] : play_key2[cell];
-		if (letter == '-') continue;
-		join(letter_node(letter, sq, ROW), ROW_ANCHOR + parseInt(cell.charAt(0)));
-		join(letter_node(letter, sq, COL), COLUMN_ANCHOR + 5*sq + parseInt(cell.charAt(1)));
+	for (sq=0;sq<2;sq++) {
+		key = (sq == 0) ? play_key : play_key2;
+		for (cell in key) {
+			letter = key[cell];
+			if (letter == '-') continue;
+			join(letter_node(letter, sq, ROW), 'row '+cell_row(cell));
+			join(letter_node(letter, sq, COL), 'column '+sq+' '+cell_column(cell));
+		}
 	}
 	for (pair=0;pair<numb_letters()/2;pair++) {
 		c1 = code_array[pair].charAt(0).toLowerCase();
@@ -730,18 +688,13 @@ function key_is_consistent(plaintext) {
 		}
 	}
 
-	for (i=0;i<5;i++) for (k=i+1;k<5;k++) {
-		if (find(ROW_ANCHOR+i) == find(ROW_ANCHOR+k)) return(false);
-		if (find(COLUMN_ANCHOR+i) == find(COLUMN_ANCHOR+k)) return(false);
-		if (find(COLUMN_ANCHOR+5+i) == find(COLUMN_ANCHOR+5+k)) return(false);
-	}
 	for (sq=0;sq<2;sq++) for (i=0;i<alphabet.length;i++) {
 		letter = alphabet.charAt(i);
 		var row = find(letter_node(letter, sq, ROW)), column = find(letter_node(letter, sq, COL));
 		var row_key = sq+'r'+row, column_key = sq+'c'+column, cell_key = sq+':'+row+':'+column;
 		count[row_key] = (count[row_key] || 0) + 1;
 		count[column_key] = (count[column_key] || 0) + 1;
-		if (count[row_key] > 5 || count[column_key] > 5 || cell_key in occupied) return(false);
+		if (count[row_key] > CIPHER_SQUARE_SIZE || count[column_key] > CIPHER_SQUARE_SIZE || cell_key in occupied) return(false);
 		occupied[cell_key] = letter;
 	}
 	return(true);
@@ -805,10 +758,10 @@ function move_crib(step) {
 
 function enter_crib(){
 	var i,c,text = '';
-	var crib= prompt('Enter crib');
+	var crib= prompt('Enter crib (- stands for an unknown letter; J is read as I)');
 	if (crib==null)
 		return;
-	crib = crib.toLowerCase();
+	crib = crib.toLowerCase().replace(/j/g, 'i');
 	for (i=0;i<crib.length;i++) {
 		c = crib.charAt(i);
 		if (symbols.indexOf(c) !=-1 ) {//allow '-' chars in crib!
@@ -846,17 +799,50 @@ function clear_crib_display() {
 	xlate();
 }
 
-function key_string(key) {
-	var i,j,str = '';
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++)
-		str += key[ digits.charAt(i)+digits.charAt(j) ];
-	return(str);
+function table_size_string() {
+	return([first_row, last_row, first_column, last_column2].join(','));
 }
 
-function load_key_string(key, str) {
-	var i,j,k = 0;
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++)
-		key[ digits.charAt(i)+digits.charAt(j) ] = str.charAt(k++);
+// saves made before the key tables could grow have no size, and were 10x10 or 5x5
+function apply_table_size(size) {
+	if (size != null) {
+		var bounds = size.split(',').map(Number);
+		if (bounds.length != 4 || !bounds.every(Number.isInteger) ||
+			bounds[0] > 0 || bounds[1] < asize-1 || bounds[2] > 0 || bounds[3] < asize-1)
+			return(false);
+		first_row = bounds[0];
+		last_row = bounds[1];
+		first_column = bounds[2];
+		last_column2 = bounds[3];
+	}
+	play_key = fit_key(1, {});
+	play_key2 = fit_key(2, {});
+	return(true);
+}
+
+function key_string(square) {
+	var key = (square == 1) ? play_key : play_key2;
+	return(key_cells(square).map(function(cell) { return(key[cell]); }).join(''));
+}
+
+function is_legacy_5x5_key(str) {
+	return(str.length == CIPHER_SQUARE_SIZE*CIPHER_SQUARE_SIZE);
+}
+
+function is_key_string(square, str) {
+	return(str != null && (str.length == key_cells(square).length || is_legacy_5x5_key(str)));
+}
+
+// keys saved by the 5x5 versions go in the top left corner
+function load_key_string(square, str) {
+	var key = (square == 1) ? play_key : play_key2, cells = [];
+	if (is_legacy_5x5_key(str))
+		index_range(0, CIPHER_SQUARE_SIZE-1).forEach(function(row) {
+			index_range(0, CIPHER_SQUARE_SIZE-1).forEach(function(column) { cells.push(cell_name(row, column)); });
+		});
+	else
+		cells = key_cells(square);
+	cells.forEach(function(cell, k) { key[cell] = str.charAt(k); });
 }
 
 function save_to_disk(){
@@ -870,8 +856,9 @@ function save_to_disk(){
 	}
 	try {
 		localStorage.setItem("twosquare.cipher", data);
-		localStorage.setItem("twosquare.key", key_string(play_key));
-		localStorage.setItem("twosquare.key2", key_string(play_key2));
+		localStorage.setItem("twosquare.size", table_size_string());
+		localStorage.setItem("twosquare.key", key_string(1));
+		localStorage.setItem("twosquare.key2", key_string(2));
 		localStorage.setItem("twosquare.plaintext", fixed_plaintext.map(function(c) { return c || '-'; }).join(''));
 	} catch (e) {
 		alert('Work not saved: '+e.message);
@@ -881,10 +868,11 @@ function save_to_disk(){
 }
 
 function get_from_disk(){
-	var cipher,key,key2,plaintext,damaged = [];
+	var cipher,size,key,key2,plaintext,damaged = [];
 
 	try {
 		cipher = localStorage.getItem("twosquare.cipher");
+		size = localStorage.getItem("twosquare.size");
 		key = localStorage.getItem("twosquare.key");
 		key2 = localStorage.getItem("twosquare.key2");
 		plaintext = localStorage.getItem("twosquare.plaintext");
@@ -900,19 +888,21 @@ function get_from_disk(){
 	reset_key();
 	remove_crib();
 	set_original_buttons();
-	keyblock_setup();
+	restore_keyblock(0);
 	input_ok();
 	document.ciphertext.cipher_place.value=cipher;
 	fit_cipher_box();
 	solving_flag=0;
 	xlate();
 	if (solving_flag==0) return;
-	if (key != null && key2 != null && key.length == asize*asize && key2.length == asize*asize) {
-		load_key_string(play_key, key);
-		load_key_string(play_key2, key2);
+	if (apply_table_size(size) && is_key_string(1, key) && is_key_string(2, key2)) {
+		load_key_string(1, key);
+		load_key_string(2, key2);
 	}
-	else
+	else {
+		reset_key();
 		damaged.push('key tables');
+	}
 	// saves from version 2.1 have no plaintext
 	if (plaintext != null && plaintext.length == numb_letters())
 		fixed_plaintext = plaintext.split('').map(function(c) { return c == '-' ? '' : c; });
@@ -927,6 +917,7 @@ function get_from_disk(){
 function clear_disk(){
 	try {
 		localStorage.removeItem("twosquare.cipher");
+		localStorage.removeItem("twosquare.size");
 		localStorage.removeItem("twosquare.key");
 		localStorage.removeItem("twosquare.key2");
 		localStorage.removeItem("twosquare.plaintext");
@@ -975,7 +966,7 @@ Version 3.0 (THE BRUIN, November 2026)<br><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="font-family:monospace; font-size: 15px; margin-right:100px; overflow-x:auto; cursor: crosshair;">
+style="font-family:monospace; font-size: 15px; margin-right:100px; overflow-x:auto; cursor: default;">
 Ciphertext: (Type or paste cipher into this box)<BR>
 <TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=3 cols=90></TEXTAREA><BR>
 </div>
@@ -986,39 +977,46 @@ Plaintext colours: <font color="blue">blue</font> comes from the key tables (<fo
 Key Tables:<br>
 <!-- mark off space for key block -->
 <div id="keyblock" class="key_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; float:left;
+style="font-family:monospace; font-size: 15px; cursor: default; float:left;
 	  padding:10px">
 </div>
 
 
-<!-- mark off space for buttons -->
-<div id="button_actions"
-style="float:left; margin-left:50px; margin-top:30px;">
-</div>
-
-<!-- container for crib dragging -->
-<div id="cribblock"
-style="float:left; margin-left:50px; margin-top:30px;">
-<INPUT onclick=enter_crib(); type=button value="Enter a crib" data-tip="Enter a probable word; it is placed at the first position that fits the typed plaintext and the key tables" >
+<div style="float:left; margin-left:50px; margin-top:30px;">
+<div id="button_actions">
+<INPUT onclick=do_undo(); type=button value="Undo" data-tip="Take back the last change to the key tables or the typed plaintext" >
+<INPUT onclick=do_redo(); id="redo_button" type=button value="Redo" data-tip="Put back the change that was last undone" disabled >
+<br><br>
 <INPUT onclick=update_table(); type=button value="Update table" data-tip="Keep the placed crib as fixed plaintext; later cribs must fit around it and the letters in the key tables. With no crib placed, set out the ciphertext typed in the box as cipher pairs with plaintext beneath" >
+<br><br>
+<INPUT onclick=enter_crib(); type=button value="Enter a crib" data-tip="Enter a probable word; it is placed at the first position that fits the typed plaintext and the key tables. A hyphen (-) stands for an unknown letter, so leave out hyphens that are only punctuation" >
+<INPUT onclick=clear_crib_display(); type=button value="Clear crib display" data-tip="Remove the crib that is not yet fixed by Update table" >
 <br>
-<INPUT onclick=drag_left(); type=button value="<- (crib left)" data-tip="Move the crib to the previous position that fits" >
-<INPUT onclick=drag_right(); type=button value="(crib right) ->" data-tip="Move the crib to the next position that fits" >
-<br>	<span id="crib_reversals"	style="visibility: hidden;"> </span>
-<br> <INPUT onclick=clear_crib_display(); type=button value="clear crib display" data-tip="Remove the crib that is not yet fixed by Update table" >
+<INPUT onclick=drag_left(); type=button value="<- (Crib left)" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick=drag_right(); type=button value="(Crib right) ->" data-tip="Move the crib to the next position that fits" >
+<div id="crib_reversals" style="display:none; margin-top:8px;"></div>
+<div style="margin-top:18px;"></div>
+<INPUT onclick=start_over(); type=button value="Start over" data-tip="Clear the key tables, typed plaintext and crib, keeping the ciphertext so it can be edited" >
+<INPUT onclick=reset(); type=button value="Erase cipher" data-tip="Erase the ciphertext and everything worked out for it, to start a new cipher" >
+<br><br>
+<INPUT onclick=setup_swap(); type=button value="Swap rows or columns in key" data-tip="Exchange two rows of both key tables, or two columns of one key table" >
+<br>
+<INPUT onclick=setup_merge(); type=button value="Merge row/column 1 into 2" data-tip="Move every letter of one row or column into the empty cells of another" >
+</div>
+<!-- replaces the buttons while rows or columns are being chosen for a swap or merge -->
+<div id="selection_actions" style="display:none;"></div>
 </div>
 
 <div style="clear:left;">
-<INPUT onclick=save_to_disk(); type=button value="save work to disk" data-tip="Save the ciphertext, key tables and typed plaintext in this browser, replacing any earlier save" >
-<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" data-tip="Reload the ciphertext, key tables and typed plaintext last saved in this browser" >
-<INPUT onclick=clear_disk(); type=button value="clear work from disk" data-tip="Delete the saved work from this browser" >
+<INPUT onclick=save_to_disk(); type=button value="Save work to disk" data-tip="Save the ciphertext, key tables and typed plaintext in this browser, replacing any earlier save" >
+<INPUT onclick=get_from_disk(); type=button value="Retrieve work from disk" data-tip="Reload the ciphertext, key tables and typed plaintext last saved in this browser" >
+<INPUT onclick=clear_disk(); type=button value="Clear work from disk" data-tip="Delete the saved work from this browser" >
 </div>
 
 <script type="text/javascript">
 //screen_check();
 reset_key();
-keyblock_setup();
-set_original_buttons();
+restore_keyblock(0);
 </script>
 
 
