@@ -164,7 +164,7 @@ function reset_key() {
 function input_ok() {
 	var s='Ciphertext: (Type or paste cipher into this box, then click Start solving or press Ctrl+Enter)<BR>';
 	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=3 cols=90></TEXTAREA><BR>';
-	s=s+'<INPUT type=button value="Start solving" onclick="start_solving();" >';
+	s=s+'<INPUT type=button value="Start solving" title="Split the ciphertext into pairs and start solving (Ctrl+Enter)" onclick="start_solving();" >';
 
 	document.getElementById('outputblock').innerHTML=s;
 	selected_plaintext_pos = -1;
@@ -278,13 +278,13 @@ function xlate() {
 		c = key_lookup(ce);
 		ce = c[1]
 		c = c[0]
-		str = str+'<span class="pair'+pos+'" style="'+pair_status_style(pair_status(pos, ce))+'">'+code_array[pos]+'</span> ';
+		str = str+'<span class="pair'+pos+'" title="Position '+(pos+1)+'" style="'+pair_status_style(pair_status(pos, ce))+'">'+code_array[pos]+'</span> ';
 		color = 'blue';
 		if ( ce[0]==last_cell || ce[1] == last_cell || old_xlation[pos] != c){
 			old_xlation[pos]=c;
 			color = 'red';
 		}
-		pl = pl+plaintext_letter_html(2*pos, c.charAt(0), color)+plaintext_letter_html(2*pos+1, c.charAt(1), color)+'&nbsp;';
+		pl = pl+'<span title="Position '+(pos+1)+'">'+plaintext_letter_html(2*pos, c.charAt(0), color)+plaintext_letter_html(2*pos+1, c.charAt(1), color)+'</span>&nbsp;';
 		pos++;
 		cnt++;
 		if (cnt>=limit) {
@@ -522,12 +522,12 @@ function show_pair_forms(pos, e) {
 		alert('The plaintext digram '+p1.toLowerCase()+p2.toLowerCase()+' cannot encipher as '+c1+c2+' in Playfair.');
 		return;
 	}
-	s = drag_bar_html(p1.toLowerCase()+p2.toLowerCase()+' = '+c1+c2)+'<br>';
+	s = drag_bar_html(p1.toLowerCase()+p2.toLowerCase()+' = '+c1+c2+' (position '+(pos+1)+')')+'<br>';
 	forms = pair_forms(p1, p2, c1, c2);
 	s += forms.map(form_html).join('');
 	if ((p1 == '-' || p2 == '-') && forms.length == 3)
 		s += '<br>The unknown letter (-) may also be one of the ciphertext letters,<br>which would make the pair a three-letter chain.<br>';
-	s += '<br><center><input type="button" value="Close" onclick="document.getElementById(\'pair_forms_box\').style.display=\'none\';"></center>';
+	s += '<br><center><input type="button" value="Close" title="Close this window" onclick="document.getElementById(\'pair_forms_box\').style.display=\'none\';"></center>';
 	box.innerHTML = s;
 	box.style.left = e.pageX+'px';
 	box.style.top = e.pageY+'px';
@@ -628,7 +628,7 @@ function show_statistics() {
 	document.getElementById('statistics_box').innerHTML = drag_bar_html('Statistics')
 		+frequency_count_html(counts, order)
 		+'<div style="display:flex; gap:40px; align-items:flex-start;"><div>'+reversals_html(order)+'</div><div>'+combined_tally_html()+'</div></div>'
-		+'<br><center><input type="button" value="Close" onclick="document.getElementById(\'statistics_box\').style.display=\'none\';"></center>';
+		+'<br><center><input type="button" value="Close" title="Close this window" onclick="document.getElementById(\'statistics_box\').style.display=\'none\';"></center>';
 	document.getElementById('statistics_box').style.display = 'block';
 }
 
@@ -677,8 +677,8 @@ function selection_box_html(id) {
 }
 
 // while lines are being selected the + buttons are hidden rather than left out, so the key table keeps its place
-function grow_button(action, hidden) {
-	return('<input type="button" value="+" onclick="'+action+'" style="margin:4px;'+(hidden ? ' visibility:hidden;' : '')+'">');
+function grow_button(action, tooltip, hidden) {
+	return('<input type="button" value="+" title="'+tooltip+'" onclick="'+action+'" style="margin:4px;'+(hidden ? ' visibility:hidden;' : '')+'">');
 }
 
 // selecting, when given, lists the rows and columns that get a yellow selection box
@@ -699,11 +699,11 @@ function key_table_html(selecting) {
 
 function restore_keyblock(selecting) {
 	document.getElementById('keyblock').innerHTML = '<div style="display:flex; align-items:center;">'
-		+ grow_button('add_column_left()', selecting)
-		+ '<div><div style="text-align:center;">'+grow_button('add_row_above()', selecting)+'</div>'
+		+ grow_button('add_column_left()', 'Add an empty column on the left', selecting)
+		+ '<div><div style="text-align:center;">'+grow_button('add_row_above()', 'Add an empty row on top', selecting)+'</div>'
 		+ key_table_html(selecting)
-		+ '<div style="text-align:center;">'+grow_button('add_row_below()', selecting)+'</div></div>'
-		+ grow_button('add_column_right()', selecting)
+		+ '<div style="text-align:center;">'+grow_button('add_row_below()', 'Add an empty row at the bottom', selecting)+'</div></div>'
+		+ grow_button('add_column_right()', 'Add an empty column on the right', selecting)
 		+ '</div>';
 	selected_cell = null;
 }
@@ -740,23 +740,23 @@ function add_column_right() {
 }
 
 function set_original_buttons() {
-	str = '<INPUT onclick=start_over(); type=button value="start over" >';
-	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" >';
+	str = '<INPUT onclick=start_over(); type=button value="Start over" title="Clear the key table and plaintext, keeping the ciphertext" >';
+	str = str+'<INPUT onclick=reset(); type=button value="Erase cipher" title="Erase the ciphertext and all work on it" >';
     str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<INPUT onclick=do_undo(); type=button value="undo" >';
-    str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="redo"'+(redo_index ? '' : ' disabled')+' >';
+    str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<INPUT onclick=do_undo(); type=button value="Undo" title="Undo the last change" >';
+    str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="Redo" title="Redo the last undone change"'+(redo_index ? '' : ' disabled')+' >';
     str += '<br><br>';
-    str += '<INPUT onclick=save_to_disk(); type=button value="save work to disk" >';
-    str += '<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >';
-    str += '<INPUT onclick=clear_disk(); type=button value="clear work from disk" >';
+    str += '<INPUT onclick=save_to_disk(); type=button value="Save work to disk" title="Save the cipher, key table and plaintext in this browser" >';
+    str += '<INPUT onclick=get_from_disk(); type=button value="Retrieve work from disk" title="Load the work saved in this browser" >';
+    str += '<INPUT onclick=clear_disk(); type=button value="Clear work from disk" title="Delete the work saved in this browser" >';
     
     str += '<br><br><br>';
-	str = str + '<INPUT onclick=show_statistics(); type=button value="Show statistics" >';
+	str = str + '<INPUT onclick=show_statistics(); type=button value="Show statistics" title="Show the frequency count, reversals and combined frequency tally" >';
 	str += '<br><br>';
-	str = str + '<INPUT onclick=setup_swap(); type=button value="swap rows or columns in key" ><br>';
-	str = str + '<INPUT onclick=setup_merge(); type=button value="merge row/column 1 into 2" ><br>';
-	str = str + '<INPUT onclick="setup_insert(\'row\');" type=button value="insert row below" >';
-	str = str + '<INPUT onclick="setup_insert(\'column\');" type=button value="insert column on right" >';
+	str = str + '<INPUT onclick=setup_swap(); type=button value="Swap rows or columns in key" title="Choose two rows or columns of the key table and swap them" ><br>';
+	str = str + '<INPUT onclick=setup_merge(); type=button value="Merge row/column 1 into 2" title="Move the letters of one row or column into the empty cells of another" ><br>';
+	str = str + '<INPUT onclick="setup_insert(\'row\');" type=button value="Insert row below" title="Insert an empty row below a chosen row" >';
+	str = str + '<INPUT onclick="setup_insert(\'column\');" type=button value="Insert column on right" title="Insert an empty column to the right of a chosen column" >';
 	document.getElementById('button_actions').innerHTML= str;	
 }
 
@@ -837,8 +837,8 @@ function do_swap() {
 function setup_swap() {
 	str='Select a pair of rows or columns by clicking their yellow boxes. <br>';
 	str += 'Then click the swap button. <br>';
-	str += '<br><input type="button" value="Swap" onclick=do_swap()>';		
-	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original()>';	
+	str += '<br><input type="button" value="Swap" title="Swap the two selected rows or columns" onclick=do_swap()>';		
+	str += '&nbsp&nbsp<input type="button" value="Cancel" title="Go back without changing the key table" onclick=restore_original()>';	
 	document.getElementById('button_actions').innerHTML= str;
 	restore_keyblock({ rows: key_rows(), columns: key_columns() });
 	selected_lines = [];
@@ -847,8 +847,8 @@ function setup_swap() {
 function setup_merge() {
 	str = 'Click the yellow box of the row or column to merge from (1), <br>';
 	str += 'then the one to merge into (2). Then click the merge button. <br>';
-	str += '<br><input type="button" value="Merge" onclick=do_merge()>';
-	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original()>';
+	str += '<br><input type="button" value="Merge" title="Move the letters of row/column 1 into row/column 2" onclick=do_merge()>';
+	str += '&nbsp&nbsp<input type="button" value="Cancel" title="Go back without changing the key table" onclick=restore_original()>';
 	document.getElementById('button_actions').innerHTML= str;
 	restore_keyblock({ rows: key_rows(), columns: key_columns() });
 	merge_mode = true;
@@ -883,8 +883,8 @@ function setup_insert(kind) {
 	var where = kind == 'row' ? 'below' : 'to the right of';
 	str = 'Click the yellow box of the '+kind+' to insert an empty '+kind+' '+where+'. <br>';
 	str += 'Then click the insert button. <br>';
-	str += '<br><input type="button" value="Insert" onclick=do_insert()>';
-	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original()>';
+	str += '<br><input type="button" value="Insert" title="Insert an empty '+kind+' '+where+' the selected '+kind+'" onclick=do_insert()>';
+	str += '&nbsp&nbsp<input type="button" value="Cancel" title="Go back without changing the key table" onclick=restore_original()>';
 	document.getElementById('button_actions').innerHTML= str;
 	if (kind == 'row') restore_keyblock({ rows: key_rows().slice(0, -1), columns: [] });
 	else restore_keyblock({ rows: [], columns: key_columns().slice(0, -1) });
@@ -1038,11 +1038,11 @@ function clear_disk(){
 </script>
 </HEAD>
 <BODY bgcolor="Silver">
-<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" >
+<INPUT type=button value="About" title="About this tool" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" >
 <div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
 <b>BION's gadgets: Playfair Worksheet</b><br>
 Version 2.0 (THE BRUIN, December 2026)<br><br>
-<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+<center><INPUT type=button value="Close" title="Close this window" onclick="document.getElementById('about_box').style.display='none';" ></center>
 </div>
 <div id="statistics_box" style="display:none; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <div id="pair_forms_box" style="display:none; position:absolute; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
