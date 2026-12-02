@@ -507,6 +507,96 @@ document.oncontextmenu = function(e) {
 	return false;
 };
 
+function ciphertext_pairs() {
+	return(code_array.slice(0, -1));
+}
+
+// letters by descending count, ties in alphabetical order
+function frequency_order(counts) {
+	return(letters.slice(0, -1).split('').sort(function(a, b) { return(counts[b]-counts[a] || (a < b ? -1 : 1)); }));
+}
+
+function letter_counts() {
+	var counts = {};
+	letters.slice(0, -1).split('').forEach(function(letter) { counts[letter] = 0; });
+	ciphertext_pairs().join('').split('').forEach(function(letter) { counts[letter]++; });
+	return(counts);
+}
+
+function padded(text, width) {
+	while (text.length < width) text += ' ';
+	return(text);
+}
+
+// a gap goes before the first letter that occurs less often than the average letter
+function frequency_count_html(counts, order) {
+	var average = ciphertext_pairs().length*2/25, letter_line = '', count_line = '';
+	order.forEach(function(letter, i) {
+		if (i > 0 && counts[letter] < average && counts[order[i-1]] >= average) {
+			letter_line += '   ';
+			count_line += '   ';
+		}
+		letter_line += padded(letter, 3);
+		count_line += padded(counts[letter] ? String(counts[letter]) : '-', 3);
+	});
+	return('<b>Frequency Count</b> (average '+average.toFixed(1)+')<pre>'+letter_line+'\n'+count_line+'</pre>');
+}
+
+// each reversal is led by its more frequent digram, or on equal counts by the digram
+// whose first letter comes first in the frequency count
+function reversals(order) {
+	var digram_counts = {}, found = [];
+	ciphertext_pairs().forEach(function(pair) { digram_counts[pair] = (digram_counts[pair] || 0)+1; });
+	Object.keys(digram_counts).forEach(function(digram) {
+		var reversed = digram.charAt(1)+digram.charAt(0);
+		if (!digram_counts[reversed]) return;
+		if (digram_counts[digram] < digram_counts[reversed]) return;
+		if (digram_counts[digram] == digram_counts[reversed] && order.indexOf(digram.charAt(0)) > order.indexOf(reversed.charAt(0))) return;
+		found.push({ digram: digram, reversed: reversed, count: digram_counts[digram], reversed_count: digram_counts[reversed] });
+	});
+	return(found.sort(function(a, b) {
+		return(b.count-a.count || b.reversed_count-a.reversed_count
+			|| order.indexOf(a.digram.charAt(0))-order.indexOf(b.digram.charAt(0))
+			|| order.indexOf(a.digram.charAt(1))-order.indexOf(b.digram.charAt(1)));
+	}));
+}
+
+function reversals_html(order) {
+	var found = reversals(order);
+	if (found.length == 0) return('<b>List of REVERSALS</b><br>None');
+	var lines = found.map(function(r) { return(r.digram+' '+r.count+' - '+r.reversed+' '+r.reversed_count); });
+	return('<b>List of REVERSALS</b><pre style="column-count:'+Math.ceil(lines.length/10)+';">'+lines.join('\n')+'</pre>');
+}
+
+// each letter's partners within its ciphertext pairs, nearest first: those before it read leftward
+function combined_tally_html() {
+	var before = {}, after = {}, width, lines;
+	letters.slice(0, -1).split('').forEach(function(letter) { before[letter] = []; after[letter] = []; });
+	ciphertext_pairs().forEach(function(pair) {
+		before[pair.charAt(1)].push(pair.charAt(0));
+		after[pair.charAt(0)].push(pair.charAt(1));
+	});
+	width = Math.max.apply(null, Object.keys(before).map(function(letter) { return(before[letter].length); }))*2;
+	lines = letters.slice(0, -1).split('').map(function(letter) {
+		var left = before[letter].slice().reverse().join(' ');
+		while (left.length < width) left = ' '+left;
+		return(left+' . '+letter+' . '+after[letter].join(' '));
+	});
+	return('<b>Combined Frequency Tally</b><pre>'+lines.join('\n')+'</pre>');
+}
+
+function show_statistics() {
+	if (!solving_flag) {
+		alert('Click Start solving first.');
+		return;
+	}
+	var counts = letter_counts(), order = frequency_order(counts);
+	document.getElementById('statistics_box').innerHTML = frequency_count_html(counts, order)
+		+'<div style="display:flex; gap:40px; align-items:flex-start;"><div>'+reversals_html(order)+'</div><div>'+combined_tally_html()+'</div></div>'
+		+'<br><center><input type="button" value="Close" onclick="document.getElementById(\'statistics_box\').style.display=\'none\';"></center>';
+	document.getElementById('statistics_box').style.display = 'block';
+}
+
 function start_over() {
 	if (solving_flag==0) {
 		code = document.ciphertext.cipher_place.value;
@@ -626,6 +716,8 @@ function set_original_buttons() {
     str += '<INPUT onclick=clear_disk(); type=button value="clear work from disk" >';
     
     str += '<br><br><br>';
+	str = str + '<INPUT onclick=show_statistics(); type=button value="Show statistics" >';
+	str += '<br><br>';
 	str = str + '<INPUT onclick=setup_swap(); type=button value="swap rows or columns in key" ><br>';
 	str = str + '<INPUT onclick=setup_merge(); type=button value="merge row/column 1 into 2" ><br>';
 	str = str + '<INPUT onclick="setup_insert(\'row\');" type=button value="insert row below" >';
@@ -917,6 +1009,7 @@ function clear_disk(){
 Version 2.0 (THE BRUIN, December 2026)<br><br>
 <center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
 </div>
+<div id="statistics_box" style="display:none; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <div id="pair_forms_box" style="display:none; position:absolute; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <center><span style="font-weight:bold;">Playfair Worksheet</span></center><br>
 <Form name=ciphertext>
