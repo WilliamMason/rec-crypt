@@ -423,8 +423,21 @@ function type_letter(e) {
 	if (cell)
 		place_key_letter(cell, letter);
 	else
-		place_plaintext_letter(pos, letter);
+		type_plaintext_letter(pos, letter, e.key);
 	return false;
+}
+
+// the selection moves along the plaintext so a tip can be typed in one go
+function type_plaintext_letter(pos, letter, key) {
+	var next = pos+1;
+	if (key == 'Backspace') {
+		pos = next = Math.max(pos-1, 0);
+	}
+	else if (key == 'Delete') {
+		next = pos;
+	}
+	place_plaintext_letter(pos, letter);
+	if (next < 2*(code_array.length-1)) select_plaintext(next);
 }
 document.onkeydown = type_letter;
 
@@ -443,6 +456,27 @@ function selectmouse(e)
 	  select_line(fobj.id);
 	  return false;
   }
+  else if (fobj.className=="drag_bar") {
+	  start_drag(e, fobj.parentElement);
+	  return false;
+  }
+}
+
+function drag_bar_html(title) {
+	return('<div class="drag_bar" style="cursor:move; margin:-12px -16px 10px; padding:4px 16px; background:#d0d0d0; font-weight:bold;">'+title+'</div>');
+}
+
+// the box is placed by its left and top from here on, so a centring transform must go
+function start_drag(e, box) {
+	var rect = box.getBoundingClientRect();
+	var offset_x = e.clientX-rect.left, offset_y = e.clientY-rect.top;
+	box.style.transform = 'none';
+	document.onmousemove = function(m) {
+		box.style.left = (m.pageX-offset_x)+'px';
+		box.style.top = (m.pageY-offset_y)+'px';
+		return false;
+	};
+	document.onmouseup = function() { document.onmousemove = document.onmouseup = null; };
 }
 document.onmousedown=selectmouse;
 
@@ -488,7 +522,7 @@ function show_pair_forms(pos, e) {
 		alert('The plaintext digram '+p1.toLowerCase()+p2.toLowerCase()+' cannot encipher as '+c1+c2+' in Playfair.');
 		return;
 	}
-	s = '<b>'+p1.toLowerCase()+p2.toLowerCase()+' = '+c1+c2+'</b><br><br>';
+	s = drag_bar_html(p1.toLowerCase()+p2.toLowerCase()+' = '+c1+c2)+'<br>';
 	forms = pair_forms(p1, p2, c1, c2);
 	s += forms.map(form_html).join('');
 	if ((p1 == '-' || p2 == '-') && forms.length == 3)
@@ -591,7 +625,8 @@ function show_statistics() {
 		return;
 	}
 	var counts = letter_counts(), order = frequency_order(counts);
-	document.getElementById('statistics_box').innerHTML = frequency_count_html(counts, order)
+	document.getElementById('statistics_box').innerHTML = drag_bar_html('Statistics')
+		+frequency_count_html(counts, order)
 		+'<div style="display:flex; gap:40px; align-items:flex-start;"><div>'+reversals_html(order)+'</div><div>'+combined_tally_html()+'</div></div>'
 		+'<br><center><input type="button" value="Close" onclick="document.getElementById(\'statistics_box\').style.display=\'none\';"></center>';
 	document.getElementById('statistics_box').style.display = 'block';
@@ -1018,7 +1053,13 @@ Version 2.0 (THE BRUIN, December 2026)<br><br>
 style="font-family:monospace; font-size: 15px; margin-right:100px; overflow-x:auto; cursor: default;">
 </div>
 </form>
-Click a cell in the key table or a plaintext letter, then type a letter. Delete, Backspace, hyphen or Space clears it; Esc cancels the selection. Right-click a ciphertext/plaintext pair to see its possible forms in the key square.<BR>
+<ul style="margin:8px 0;">
+<li>Click a cell in the key table or a plaintext letter, then type a letter.</li>
+<li>Delete, hyphen or Space clears the letter; Esc cancels the selection.</li>
+<li>Plaintext letters can be typed one after another: the selection moves to the next letter.</li>
+<li>Backspace clears the plaintext letter before the selection.</li>
+<li>Right-click a ciphertext/plaintext pair to see its possible forms in the key square.</li>
+</ul>
 Ciphertext pairs with typed plaintext: <span id="pair_status_legend">green = agrees with the key table, red = conflicts with it.</span>
 <label><input type="checkbox" autocomplete="off" onclick="set_colorblind_display(this.checked);"> Color-blind display</label><BR>
 <BR>
