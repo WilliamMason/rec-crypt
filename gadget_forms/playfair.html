@@ -576,11 +576,25 @@ function frequency_count_html(counts, order) {
 	return('<b>Frequency Count</b> (average '+average.toFixed(1)+')<pre>'+letter_line+'\n'+count_line+'</pre>');
 }
 
+function count_digrams() {
+	var digram_counts = {};
+	ciphertext_pairs().forEach(function(pair) { digram_counts[pair] = (digram_counts[pair] || 0)+1; });
+	return(digram_counts);
+}
+
+// digrams by descending count, ties in alphabetical order, in columns as long as the alphabet
+function digram_frequency_html() {
+	var digram_counts = count_digrams(), lines, columns = [];
+	lines = Object.keys(digram_counts).sort(function(a, b) { return(digram_counts[b]-digram_counts[a] || (a < b ? -1 : 1)); })
+		.map(function(digram) { return(digram+' '+digram_counts[digram]); });
+	while (lines.length) columns.push('<pre style="margin-top:0;">'+lines.splice(0, letters.length-1).join('\n')+'</pre>');
+	return('<b>Digram Frequency Count</b><div style="display:flex; gap:24px; margin-top:13px;">'+columns.join('')+'</div>');
+}
+
 // each reversal is led by its more frequent digram, or on equal counts by the digram
 // whose first letter comes first in the frequency count
 function reversals(order) {
-	var digram_counts = {}, found = [];
-	ciphertext_pairs().forEach(function(pair) { digram_counts[pair] = (digram_counts[pair] || 0)+1; });
+	var digram_counts = count_digrams(), found = [];
 	Object.keys(digram_counts).forEach(function(digram) {
 		var reversed = digram.charAt(1)+digram.charAt(0);
 		if (!digram_counts[reversed]) return;
@@ -627,9 +641,264 @@ function show_statistics() {
 	var counts = letter_counts(), order = frequency_order(counts);
 	document.getElementById('statistics_box').innerHTML = drag_bar_html('Statistics')
 		+frequency_count_html(counts, order)
-		+'<div style="display:flex; gap:40px; align-items:flex-start;"><div>'+reversals_html(order)+'</div><div>'+combined_tally_html()+'</div></div>'
+		+'<div style="display:flex; gap:40px; align-items:flex-start;"><div>'+digram_frequency_html()+'</div><div>'+reversals_html(order)+'</div><div>'+combined_tally_html()+'</div></div>'
 		+'<br><center><input type="button" value="Close" title="Close this window" onclick="document.getElementById(\'statistics_box\').style.display=\'none\';"></center>';
 	document.getElementById('statistics_box').style.display = 'block';
+}
+
+var FORM_NAMES = { v: 'vertical', h: 'horizontal', d: 'diagonal' };
+
+function displayed_plaintext_pair(pos) {
+	return((document.getElementById('pt'+2*pos).textContent+document.getElementById('pt'+(2*pos+1)).textContent).toUpperCase());
+}
+
+// pairs with at least one plaintext letter that Playfair could encipher as their ciphertext,
+// each plaintext/ciphertext pair listed only at its first position
+function combinable_positions() {
+	var seen = {};
+	return(ciphertext_pairs().map(function(pair, pos) { return(pos); }).filter(function(pos) {
+		var p = displayed_plaintext_pair(pos), c = code_array[pos];
+		if (seen[p+'='+c]) return(false);
+		seen[p+'='+c] = true;
+		return(p != '--' && p.charAt(0) != c.charAt(0) && p.charAt(1) != c.charAt(1) && p.charAt(0) != p.charAt(1));
+	}));
+}
+
+// a letter shared by the plaintext and ciphertext pairs makes a chain, which rules out the diagonal form
+function form_kinds(pos) {
+	var p = displayed_plaintext_pair(pos), c = code_array[pos];
+	return(p.charAt(0) == c.charAt(1) || p.charAt(1) == c.charAt(0) ? ['v', 'h'] : ['v', 'h', 'd']);
+}
+
+function combine_line_html(pos) {
+	var s = '<div style="margin:3px 0; white-space:nowrap;"><span style="display:inline-block; min-width:150px;">Position '+(pos+1)+': '
+		+displayed_plaintext_pair(pos).toLowerCase()+'='+code_array[pos]+'</span>';
+	['none'].concat(form_kinds(pos)).forEach(function(kind) {
+		s += '<label style="margin-left:12px;"><input type="radio" name="combine_form_'+pos+'" value="'+kind+'" autocomplete="off"'
+			+(kind == 'none' ? ' checked' : '')+'> '+(kind == 'none' ? 'none' : FORM_NAMES[kind])+'</label>';
+	});
+	return(s+'</div>');
+}
+
+function show_combine_forms() {
+	var positions, box = document.getElementById('combine_box');
+	if (!solving_flag) {
+		alert('Click Start solving first.');
+		return;
+	}
+	positions = combinable_positions();
+	if (positions.length < 2) {
+		alert('Type plaintext for at least two pairs first.');
+		return;
+	}
+	box.innerHTML = drag_bar_html('Combine digram forms')
+		+'Choose a form for two or more positions, then click Combine.<br><br>'
+		+'<div id="combine_list" style="max-height:300px; overflow-y:auto;">'+positions.map(combine_line_html).join('')+'</div>'
+		+'<br><center><input type="button" value="Combine" title="Combine the chosen forms into one arrangement of letters" onclick="combine_chosen_forms();">'
+		+'&nbsp;&nbsp;<input type="button" value="Refresh" title="Add the pairs whose plaintext was typed since this window was opened, keeping the forms already chosen" onclick="refresh_combine_forms();">'
+		+'&nbsp;&nbsp;<input type="button" value="Reset" title="Set every position back to none" onclick="reset_combine_forms();">'
+		+'&nbsp;&nbsp;<input type="button" value="Close" title="Close this window" onclick="document.getElementById(\'combine_box\').style.display=\'none\';"></center>'
+		+'<div id="combine_result"></div>';
+	box.style.display = 'block';
+}
+
+// a chosen form is kept only while the position's plaintext still allows it
+function refresh_combine_forms() {
+	var forms = chosen_forms();
+	document.getElementById('combine_list').innerHTML = combinable_positions().map(combine_line_html).join('');
+	forms.forEach(function(form) {
+		var radio = document.querySelector('#combine_list input[name="combine_form_'+form.pos+'"][value="'+form.kind+'"]');
+		if (radio) radio.checked = true;
+	});
+}
+
+function reset_combine_forms() {
+	document.querySelectorAll('#combine_box input[value=none]').forEach(function(radio) { radio.checked = true; });
+	document.getElementById('combine_result').innerHTML = '';
+}
+
+function chosen_forms() {
+	return(Array.prototype.map.call(document.querySelectorAll('#combine_box input[type=radio]:checked:not([value=none])'), function(radio) {
+		return({ pos: parseInt(radio.name.split('_')[2]), kind: radio.value });
+	}));
+}
+
+function form_notation(forms) {
+	return(forms.map(function(form) { return((form.pos+1)+'/'+form.kind); }).join(' - '));
+}
+
+function show_combine_result(html) {
+	document.getElementById('combine_result').innerHTML = '<br>'+html;
+}
+
+function show_combine_warning(message) {
+	show_combine_result('<span style="color:red;">'+message+'</span>');
+}
+
+function combine_chosen_forms() {
+	var forms = chosen_forms(), arrangement = new_arrangement(), i;
+	if (forms.length < 2) {
+		show_combine_warning('Choose a form for two or more positions.');
+		return;
+	}
+	for (i=0;i<forms.length;i++) {
+		if (!add_form(arrangement, forms[i]) || !arrangement_holds(arrangement)) {
+			show_combine_warning('Position '+(forms[i].pos+1)+' ('+FORM_NAMES[forms[i].kind]+') cannot be combined with '
+				+form_notation(forms.slice(0, i))+'.');
+			return;
+		}
+	}
+	show_combine_result('<b>'+form_notation(forms)+'</b><pre style="font-size:18px; margin:6px 0 0 0;">'+arrangement_rows(arrangement).join('\n')+'</pre>');
+}
+
+// Rows and columns of the key square wrap around, so they are counted mod 5. The rows (and separately
+// the columns) of letters known to be related are linked into a group, each letter keeping its distance
+// from the group's first letter.
+function new_line_links() {
+	return({ parent: {}, distance: {} });
+}
+
+function wrapped(n) {
+	return(((n % KEY_SQUARE_SIZE)+KEY_SQUARE_SIZE) % KEY_SQUARE_SIZE);
+}
+
+function line_group(links, item) {
+	var distance = 0;
+	if (!(item in links.parent)) {
+		links.parent[item] = item;
+		links.distance[item] = 0;
+	}
+	while (links.parent[item] != item) {
+		distance += links.distance[item];
+		item = links.parent[item];
+	}
+	return({ root: item, distance: wrapped(distance) });
+}
+
+// item b lies steps rows (or columns) after item a; false when that contradicts what is already known
+function link_lines(links, a, b, steps) {
+	var group_a = line_group(links, a), group_b = line_group(links, b);
+	if (group_a.root == group_b.root) return(wrapped(group_b.distance-group_a.distance-steps) == 0);
+	links.parent[group_b.root] = group_a.root;
+	links.distance[group_b.root] = wrapped(group_a.distance+steps-group_b.distance);
+	return(true);
+}
+
+// a plaintext letter that is not known yet gets a name of its own, starting with '-'
+function form_item(letter, pos, k) {
+	return(letter == '-' ? '-'+pos+'.'+k : letter);
+}
+
+function is_unknown_letter(item) {
+	return(item.charAt(0) == '-');
+}
+
+function new_arrangement() {
+	return({ rows: new_line_links(), columns: new_line_links(), items: [], apart: [] });
+}
+
+function add_form(arrangement, form) {
+	var p = displayed_plaintext_pair(form.pos), c = code_array[form.pos];
+	var p1 = form_item(p.charAt(0), form.pos, 1), p2 = form_item(p.charAt(1), form.pos, 2), c1 = c.charAt(0), c2 = c.charAt(1);
+	var along, across;
+	[p1, p2, c1, c2].forEach(function(item) { if (arrangement.items.indexOf(item) == -1) arrangement.items.push(item); });
+	if (form.kind == 'd') {
+		arrangement.apart.push([p1, p2]);
+		return(link_lines(arrangement.rows, p1, c1, 0) && link_lines(arrangement.rows, p2, c2, 0)
+			&& link_lines(arrangement.columns, p1, c2, 0) && link_lines(arrangement.columns, p2, c1, 0));
+	}
+	along = form.kind == 'h' ? arrangement.columns : arrangement.rows;
+	across = form.kind == 'h' ? arrangement.rows : arrangement.columns;
+	return(link_lines(across, p1, c1, 0) && link_lines(across, p1, p2, 0) && link_lines(across, p1, c2, 0)
+		&& link_lines(along, p1, c1, 1) && link_lines(along, p2, c2, 1));
+}
+
+function item_place(arrangement, item) {
+	return({ row: line_group(arrangement.rows, item), column: line_group(arrangement.columns, item) });
+}
+
+function same_line(a, b) {
+	return(a.root == b.root && a.distance == b.distance);
+}
+
+// An unknown letter may turn out to be any letter, so it never clashes with one.
+function arrangement_holds(arrangement) {
+	var cells = {}, row_counts = {}, column_counts = {};
+	var corners_apart = arrangement.apart.every(function(pair) {
+		var a = item_place(arrangement, pair[0]), b = item_place(arrangement, pair[1]);
+		return(!same_line(a.row, b.row) && !same_line(a.column, b.column));
+	});
+	if (!corners_apart) return(false);
+	return(arrangement.items.filter(function(item) { return(!is_unknown_letter(item)); }).every(function(item) {
+		var place = item_place(arrangement, item);
+		var row = place.row.root+','+place.row.distance, column = place.column.root+','+place.column.distance;
+		if (cells[row+'|'+column]) return(false);
+		cells[row+'|'+column] = true;
+		row_counts[row] = (row_counts[row] || 0)+1;
+		column_counts[column] = (column_counts[column] || 0)+1;
+		return(row_counts[row] <= KEY_SQUARE_SIZE && column_counts[column] <= KEY_SQUARE_SIZE);
+	}));
+}
+
+// Each group is drawn from the distance that keeps it most compact, and groups are drawn one after
+// another with a spacer line between them, since how far apart they lie is not known.
+function group_layout(groups) {
+	var layout = { start: {}, shift: {}, spacers: [] }, next = 0;
+	Object.keys(groups).forEach(function(root, i) {
+		var distances = groups[root], best_shift = 0, best_span = KEY_SQUARE_SIZE;
+		distances.forEach(function(shift) {
+			var span = Math.max.apply(null, distances.map(function(d) { return(wrapped(d-shift)); }));
+			if (span < best_span) {
+				best_span = span;
+				best_shift = shift;
+			}
+		});
+		if (i > 0) layout.spacers.push(next++);
+		layout.start[root] = next;
+		layout.shift[root] = best_shift;
+		next += best_span+1;
+	});
+	layout.size = next;
+	return(layout);
+}
+
+function line_groups(arrangement, links) {
+	var groups = {};
+	arrangement.items.forEach(function(item) {
+		var group = line_group(links, item);
+		groups[group.root] = groups[group.root] || [];
+		if (groups[group.root].indexOf(group.distance) == -1) groups[group.root].push(group.distance);
+	});
+	return(groups);
+}
+
+function layout_index(layout, group) {
+	return(layout.start[group.root]+wrapped(group.distance-layout.shift[group.root]));
+}
+
+// A dot in a spacer marks letters known to share a row or column at a distance not yet known.
+function arrangement_rows(arrangement) {
+	var rows = group_layout(line_groups(arrangement, arrangement.rows));
+	var columns = group_layout(line_groups(arrangement, arrangement.columns));
+	var letters = index_range(0, rows.size-1).map(function() { return(index_range(0, columns.size-1).map(function() { return(' '); })); });
+	var drawing;
+	arrangement.items.forEach(function(item) {
+		var place = item_place(arrangement, item), y = layout_index(rows, place.row), x = layout_index(columns, place.column);
+		if (letters[y][x] == ' ' || !is_unknown_letter(item)) letters[y][x] = is_unknown_letter(item) ? '-' : item;
+	});
+	drawing = letters.map(function(row) { return(row.slice()); });
+	letters.forEach(function(row, y) {
+		columns.spacers.forEach(function(x) {
+			if (row.slice(0, x).join('').trim() && row.slice(x+1).join('').trim()) drawing[y][x] = MIDDLE_DOT;
+		});
+	});
+	rows.spacers.forEach(function(y) {
+		index_range(0, columns.size-1).forEach(function(x) {
+			var column = letters.map(function(row) { return(row[x]); });
+			if (column.slice(0, y).join('').trim() && column.slice(y+1).join('').trim()) drawing[y][x] = MIDDLE_DOT;
+		});
+	});
+	return(drawing.map(function(row) { return(row.join('').replace(/\s+$/, '')); }));
 }
 
 function start_over() {
@@ -676,9 +945,18 @@ function selection_box_html(id) {
 	return('<span style="'+CELL_STYLE+' background: yellow;">&nbsp<span id="'+id+'" class="selectbox">&nbsp</span>&nbsp</span>');
 }
 
-// while lines are being selected the + buttons are hidden rather than left out, so the key table keeps its place
-function grow_button(action, tooltip, hidden) {
-	return('<input type="button" value="+" title="'+tooltip+'" onclick="'+action+'" style="margin:4px;'+(hidden ? ' visibility:hidden;' : '')+'">');
+// while lines are being selected the + and - buttons are hidden rather than left out, so the key table keeps its place
+function edge_button(label, action, tooltip, hidden) {
+	return('<input type="button" value="'+label+'" title="'+tooltip+'" onclick="'+action+'" style="margin:2px; min-width:24px;'+(hidden ? ' visibility:hidden;' : '')+'">');
+}
+
+// side is one of row_above, row_below, column_left, column_right, and where reads it in words
+function edge_buttons(side, where, direction, hidden) {
+	var line = side.split('_')[0];
+	return('<div style="display:flex; flex-direction:'+direction+'; justify-content:center;">'
+		+ edge_button('+', 'add_'+side+'()', 'Add an empty '+line+' '+where, hidden)
+		+ edge_button('&minus;', 'remove_'+side+'()', 'Remove the empty '+line+' '+where, hidden)
+		+ '</div>');
 }
 
 // selecting, when given, lists the rows and columns that get a yellow selection box
@@ -699,11 +977,11 @@ function key_table_html(selecting) {
 
 function restore_keyblock(selecting) {
 	document.getElementById('keyblock').innerHTML = '<div style="display:flex; align-items:center;">'
-		+ grow_button('add_column_left()', 'Add an empty column on the left', selecting)
-		+ '<div><div style="text-align:center;">'+grow_button('add_row_above()', 'Add an empty row on top', selecting)+'</div>'
+		+ edge_buttons('column_left', 'on the left', 'column', selecting)
+		+ '<div>'+edge_buttons('row_above', 'on top', 'row', selecting)
 		+ key_table_html(selecting)
-		+ '<div style="text-align:center;">'+grow_button('add_row_below()', 'Add an empty row at the bottom', selecting)+'</div></div>'
-		+ grow_button('add_column_right()', 'Add an empty column on the right', selecting)
+		+ edge_buttons('row_below', 'at the bottom', 'row', selecting)+'</div>'
+		+ edge_buttons('column_right', 'on the right', 'column', selecting)
 		+ '</div>';
 	selected_cell = null;
 }
@@ -713,6 +991,14 @@ function refit_key() {
 	restore_keyblock(0);
 	if (solving_flag) xlate();
 	update_redo_button();
+}
+
+function clear_key_table() {
+	update_undo();
+	first_row = first_column = 0;
+	last_row = last_column = KEY_SQUARE_SIZE-1;
+	play_key = {};
+	refit_key();
 }
 
 function add_row_above() {
@@ -739,9 +1025,50 @@ function add_column_right() {
 	refit_key();
 }
 
+function can_remove_line(cells, line_name, line_count) {
+	if (line_count == KEY_SQUARE_SIZE) {
+		alert('The key table cannot have fewer than '+KEY_SQUARE_SIZE+' '+line_name.split(' ')[1]+'s.');
+		return(false);
+	}
+	if (cells.some(function(cell) { return(play_key[cell] != '-'); })) {
+		alert('The '+line_name+' still holds letters.');
+		return(false);
+	}
+	return(true);
+}
+
+function remove_row_above() {
+	if (!can_remove_line(row_cells(first_row), 'top row', key_rows().length)) return;
+	update_undo();
+	first_row++;
+	refit_key();
+}
+
+function remove_row_below() {
+	if (!can_remove_line(row_cells(last_row), 'bottom row', key_rows().length)) return;
+	update_undo();
+	last_row--;
+	refit_key();
+}
+
+function remove_column_left() {
+	if (!can_remove_line(column_cells(first_column), 'left column', key_columns().length)) return;
+	update_undo();
+	first_column++;
+	refit_key();
+}
+
+function remove_column_right() {
+	if (!can_remove_line(column_cells(last_column), 'right column', key_columns().length)) return;
+	update_undo();
+	last_column--;
+	refit_key();
+}
+
 function set_original_buttons() {
 	str = '<INPUT onclick=start_over(); type=button value="Start over" title="Clear the key table and plaintext, keeping the ciphertext" >';
 	str = str+'<INPUT onclick=reset(); type=button value="Erase cipher" title="Erase the ciphertext and all work on it" >';
+	str = str+'<INPUT onclick=clear_key_table(); type=button value="Clear key table" title="Empty the key table and shrink it back to 5x5, keeping the plaintext" >';
     str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
     str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<INPUT onclick=do_undo(); type=button value="Undo" title="Undo the last change" >';
     str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="Redo" title="Redo the last undone change"'+(redo_index ? '' : ' disabled')+' >';
@@ -752,11 +1079,14 @@ function set_original_buttons() {
     
     str += '<br><br><br>';
 	str = str + '<INPUT onclick=show_statistics(); type=button value="Show statistics" title="Show the frequency count, reversals and combined frequency tally" >';
+	str = str + '<INPUT onclick=show_combine_forms(); type=button value="Combine digram forms" title="Combine the possible forms of several pairs to build up the key square" >';
 	str += '<br><br>';
 	str = str + '<INPUT onclick=setup_swap(); type=button value="Swap rows or columns in key" title="Choose two rows or columns of the key table and swap them" ><br>';
 	str = str + '<INPUT onclick=setup_merge(); type=button value="Merge row/column 1 into 2" title="Move the letters of one row or column into the empty cells of another" ><br>';
 	str = str + '<INPUT onclick="setup_insert(\'row\');" type=button value="Insert row below" title="Insert an empty row below a chosen row" >';
-	str = str + '<INPUT onclick="setup_insert(\'column\');" type=button value="Insert column on right" title="Insert an empty column to the right of a chosen column" >';
+	str = str + '<INPUT onclick="setup_insert(\'column\');" type=button value="Insert column on right" title="Insert an empty column to the right of a chosen column" ><br>';
+	str = str + '<INPUT onclick="rotate_key(1, 0);" type=button value="Rotate rows" title="Move every row down one, the bottom row going to the top" >';
+	str = str + '<INPUT onclick="rotate_key(0, 1);" type=button value="Rotate columns" title="Move every column right one, the right-most column going to the left" >';
 	document.getElementById('button_actions').innerHTML= str;	
 }
 
@@ -877,6 +1207,19 @@ function do_merge() {
 	xlate();
 	redo_index = 0;
 	restore_original();
+}
+
+// moves every letter row_steps rows down and column_steps columns right, wrapping around the table's edges
+function rotate_key(row_steps, column_steps) {
+	var rotated = {}, height = key_rows().length, width = key_columns().length;
+	key_cells().forEach(function(cell) {
+		var row = first_row+(cell_row(cell)-first_row+row_steps) % height;
+		var column = first_column+(cell_column(cell)-first_column+column_steps) % width;
+		rotated[cell_name(row, column)] = play_key[cell];
+	});
+	update_undo();
+	play_key = rotated;
+	refit_key();
 }
 
 function setup_insert(kind) {
@@ -1044,6 +1387,7 @@ function clear_disk(){
 Version 2.0 (THE BRUIN, December 2026)<br><br>
 <center><INPUT type=button value="Close" title="Close this window" onclick="document.getElementById('about_box').style.display='none';" ></center>
 </div>
+<div id="combine_box" style="display:none; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <div id="statistics_box" style="display:none; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <div id="pair_forms_box" style="display:none; position:absolute; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <center><span style="font-weight:bold;">Playfair Worksheet</span></center><br>
