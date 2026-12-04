@@ -692,29 +692,50 @@ function show_combine_forms() {
 		return;
 	}
 	box.innerHTML = drag_bar_html('Combine digram forms')
-		+'Choose a form for two or more positions, then click Combine.<br><br>'
-		+'<div id="combine_list" style="max-height:300px; overflow-y:auto;">'+positions.map(combine_line_html).join('')+'</div>'
-		+'<br><center><input type="button" value="Combine" title="Combine the chosen forms into one arrangement of letters" onclick="combine_chosen_forms();">'
-		+'&nbsp;&nbsp;<input type="button" value="Refresh" title="Add the pairs whose plaintext was typed since this window was opened, keeping the forms already chosen" onclick="refresh_combine_forms();">'
-		+'&nbsp;&nbsp;<input type="button" value="Reset" title="Set every position back to none" onclick="reset_combine_forms();">'
+		+'<div style="margin-bottom:14px;">Choose a form for two or more positions, then click Combine.</div>'
+		+'<div id="combine_list" style="flex:1 1 auto; min-height:0; overflow-y:auto;">'+positions.map(combine_line_html).join('')+'</div>'
+		+'<center style="margin-top:14px;"><input type="button" value="Combine" title="Combine the chosen forms into one arrangement of letters" onclick="combine_chosen_forms();">'
+		+'&nbsp;&nbsp;<input type="button" value="Refresh" title="Add the pairs whose plaintext was typed since this window was opened, keeping the forms already chosen and taking the others from the key table" onclick="refresh_combine_forms();">'
 		+'&nbsp;&nbsp;<input type="button" value="Close" title="Close this window" onclick="document.getElementById(\'combine_box\').style.display=\'none\';"></center>'
 		+'<div id="combine_result"></div>';
-	box.style.display = 'block';
+	preset_key_table_forms(positions);
+	fit_combine_list();
+	box.style.display = 'flex';
 }
 
-// a chosen form is kept only while the position's plaintext still allows it
+// the list is kept short until the window is resized, after which it fills the window
+function fit_combine_list() {
+	var list = document.getElementById('combine_list');
+	if (list) list.style.maxHeight = document.getElementById('combine_box').style.height ? 'none' : '300px';
+}
+
+function check_form(pos, kind) {
+	var radio = document.querySelector('#combine_list input[name="combine_form_'+pos+'"][value="'+kind+'"]');
+	if (radio) radio.checked = true;
+}
+
+function preset_key_table_forms(positions) {
+	positions.forEach(function(pos) { check_form(pos, key_table_form(pos)); });
+}
+
+// the form the key table gives a pair, when the key table fully deciphers it as the plaintext shown
+function key_table_form(pos) {
+	var c = code_array[pos], cell1, cell2;
+	if (key_lookup(c)[0].toUpperCase() != displayed_plaintext_pair(pos) || displayed_plaintext_pair(pos).indexOf('-') != -1) return('none');
+	cell1 = find_letter(c.charAt(0).toLowerCase());
+	cell2 = find_letter(c.charAt(1).toLowerCase());
+	if (cell_row(cell1) == cell_row(cell2)) return('h');
+	if (cell_column(cell1) == cell_column(cell2)) return('v');
+	return('d');
+}
+
+// a chosen form is kept only while the position's plaintext still allows it; the other
+// positions take the form the key table gives them
 function refresh_combine_forms() {
-	var forms = chosen_forms();
-	document.getElementById('combine_list').innerHTML = combinable_positions().map(combine_line_html).join('');
-	forms.forEach(function(form) {
-		var radio = document.querySelector('#combine_list input[name="combine_form_'+form.pos+'"][value="'+form.kind+'"]');
-		if (radio) radio.checked = true;
-	});
-}
-
-function reset_combine_forms() {
-	document.querySelectorAll('#combine_box input[value=none]').forEach(function(radio) { radio.checked = true; });
-	document.getElementById('combine_result').innerHTML = '';
+	var forms = chosen_forms(), positions = combinable_positions();
+	document.getElementById('combine_list').innerHTML = positions.map(combine_line_html).join('');
+	preset_key_table_forms(positions);
+	forms.forEach(function(form) { check_form(form.pos, form.kind); });
 }
 
 function chosen_forms() {
@@ -1387,7 +1408,8 @@ function clear_disk(){
 Version 2.0 (THE BRUIN, December 2026)<br><br>
 <center><INPUT type=button value="Close" title="Close this window" onclick="document.getElementById('about_box').style.display='none';" ></center>
 </div>
-<div id="combine_box" style="display:none; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
+<div id="combine_box" style="display:none; flex-direction:column; resize:both; overflow:auto; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
+<script>new ResizeObserver(fit_combine_list).observe(document.getElementById('combine_box'));</script>
 <div id="statistics_box" style="display:none; position:absolute; top:40px; left:50%; transform:translateX(-50%); padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <div id="pair_forms_box" style="display:none; position:absolute; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;"></div>
 <center><span style="font-weight:bold;">Playfair Worksheet</span></center><br>
