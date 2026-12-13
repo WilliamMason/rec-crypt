@@ -1,3 +1,7 @@
+---
+subtitle: "**[Open the Playfair Worksheet](playfair.html)**"
+---
+
 # Playfair Worksheet Guide
 
 The Playfair Worksheet helps you solve a Playfair cipher by hand. You type plaintext you suspect (a tip or a guessed word), build up the key square letter by letter, and the worksheet deciphers every ciphertext pair the Key Table can already decipher. Statistics and a tool for combining the forms of several pairs help you find where letters belong in the key square.
