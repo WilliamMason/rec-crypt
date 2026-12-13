@@ -218,7 +218,7 @@ Most of a Playfair solve is one loop around three parts of the worksheet:
 
 - **Ciphertext area: where guesses start.** Look for words in the partial plaintext and type them in. Watch the highlights: green confirms a guess, red flags a conflict. A red pair does not always mean a wrong guess. It may only mean the Key Table needs rearranging.
 - **Combine digram forms: where guesses are tested.** Click **Refresh** after typing new plaintext, then try each form of the new pair. A red message rules a form out; if only one form fits, you have learned something certain. Keep the window open while you work.
-- **Key Table: where the answer is built.** Copy the combined arrangement in. Leave a blank row or column wherever two letters are not proven to be neighbors. Swap, merge, insert, delete and rotate freely, since rotations never change the key. Every letter placed deciphers more pairs, which leads you back to the ciphertext area.
+- **Key Table: where the answer is built.** Copy the combined arrangement in. Expand the table when you need more than a 5x5 square to hold tentative letter forms. Leave a blank row or column wherever two letters are not proven to be neighbors. Swap, merge, insert, delete and rotate freely, since rotations never change the key. Every letter placed deciphers more pairs, which leads you back to the ciphertext area.
 
 ::: highlight
 Click **Save work to disk** before every guess. If the guess leads to a contradiction, **Retrieve work from disk** takes you straight back.
