@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.10" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Playfair Worksheet Guide</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <link rel="stylesheet" href="playfair_guide.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Playfair Worksheet Guide</h1>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#entering-the-ciphertext"
+id="toc-entering-the-ciphertext">Entering the ciphertext</a></li>
+<li><a href="#the-ciphertext-and-plaintext"
+id="toc-the-ciphertext-and-plaintext">The ciphertext and plaintext</a>
+<ul>
+<li><a href="#plaintext-colors" id="toc-plaintext-colors">Plaintext
+colors</a></li>
+<li><a href="#typing-plaintext" id="toc-typing-plaintext">Typing
+plaintext</a></li>
+<li><a href="#checking-typed-plaintext-against-the-key-table"
+id="toc-checking-typed-plaintext-against-the-key-table">Checking typed
+plaintext against the Key Table</a></li>
+<li><a href="#the-forms-of-one-pair" id="toc-the-forms-of-one-pair">The
+forms of one pair</a></li>
+</ul></li>
+<li><a href="#the-key-table" id="toc-the-key-table">The Key Table</a>
+<ul>
+<li><a href="#placing-letters" id="toc-placing-letters">Placing
+letters</a></li>
+<li><a href="#growing-and-shrinking-the-table"
+id="toc-growing-and-shrinking-the-table">Growing and shrinking the
+table</a></li>
+<li><a href="#wrapping-around" id="toc-wrapping-around">Wrapping
+around</a></li>
+</ul></li>
+<li><a href="#buttons" id="toc-buttons">Buttons</a>
+<ul>
+<li><a href="#start-over" id="toc-start-over">Start over</a></li>
+<li><a href="#erase-cipher" id="toc-erase-cipher">Erase cipher</a></li>
+<li><a href="#clear-key-table" id="toc-clear-key-table">Clear Key
+Table</a></li>
+<li><a href="#undo-and-redo" id="toc-undo-and-redo">Undo and
+Redo</a></li>
+<li><a
+href="#save-work-to-disk-retrieve-work-from-disk-clear-work-from-disk"
+id="toc-save-work-to-disk-retrieve-work-from-disk-clear-work-from-disk">Save
+work to disk, Retrieve work from disk, Clear work from disk</a></li>
+<li><a href="#show-statistics" id="toc-show-statistics">Show
+statistics</a></li>
+<li><a href="#combine-digram-forms"
+id="toc-combine-digram-forms">Combine digram forms</a></li>
+<li><a href="#swap-rows-or-columns" id="toc-swap-rows-or-columns">Swap
+rows or columns</a></li>
+<li><a href="#merge-rowcolumn-1-into-2"
+id="toc-merge-rowcolumn-1-into-2">Merge row/column 1 into 2</a></li>
+<li><a href="#insert-row-below-and-insert-column-on-right"
+id="toc-insert-row-below-and-insert-column-on-right">Insert row below
+and Insert column on right</a></li>
+<li><a href="#rotate-rows-down-and-rotate-columns-right"
+id="toc-rotate-rows-down-and-rotate-columns-right">Rotate rows down and
+Rotate columns right</a></li>
+<li><a href="#guide-and-about" id="toc-guide-and-about">Guide and
+About</a></li>
+<li><a href="#windows" id="toc-windows">Windows</a></li>
+</ul></li>
+<li><a href="#worked-example" id="toc-worked-example">Worked example</a>
+<ul>
+<li><a href="#the-entire-con" id="toc-the-entire-con">The entire
+con</a></li>
+<li><a href="#entering-the-tip" id="toc-entering-the-tip">Entering the
+tip</a></li>
+<li><a href="#building-the-key-square"
+id="toc-building-the-key-square">Building the key square</a></li>
+<li><a href="#using-the-combine-digram-forms-button"
+id="toc-using-the-combine-digram-forms-button">Using the &#x201C;Combine digram
+forms&#x201D; button</a></li>
+<li><a href="#selecting-the-first-digrams-to-join"
+id="toc-selecting-the-first-digrams-to-join">Selecting the first digrams
+to join</a></li>
+<li><a href="#inserting-the-joined-digrams-into-the-key-table"
+id="toc-inserting-the-joined-digrams-into-the-key-table">Inserting the
+joined digrams into the Key Table</a></li>
+<li><a href="#inserting-another-digram-into-the-key-table-ngws"
+id="toc-inserting-another-digram-into-the-key-table-ngws">Inserting
+another digram into the Key Table: <code>ng=WS</code></a></li>
+<li><a href="#completing-a-plaintext-phrase-to-do-so"
+id="toc-completing-a-plaintext-phrase-to-do-so">Completing a plaintext
+phrase (&#x201C;to <u>do</u> so&#x201D;)</a></li>
+<li><a href="#integrate-position-21-icgf"
+id="toc-integrate-position-21-icgf">Integrate position 21
+(<code>ic=GF</code>)</a></li>
+<li><a href="#take-a-snapshot-of-the-current-state"
+id="toc-take-a-snapshot-of-the-current-state">Take a snapshot of the
+current state</a></li>
+<li><a href="#position-26-hifd-can-only-be-joined-in-diagonal-mode"
+id="toc-position-26-hifd-can-only-be-joined-in-diagonal-mode">Position
+26 (<code>hi=FD</code>) can only be joined in diagonal mode</a></li>
+<li><a href="#integrate-position-20-whkc-diagonally"
+id="toc-integrate-position-20-whkc-diagonally">Integrate position 20
+(<code>wh=KC</code>) diagonally</a></li>
+<li><a href="#integrate-position-22-hebd-diagonally"
+id="toc-integrate-position-22-hebd-diagonally">Integrate position 22
+(<code>he=BD</code>) diagonally</a></li>
+<li><a href="#the-only-bird-to-do-so"
+id="toc-the-only-bird-to-do-so">&#x201C;The only bird to do so&#x201D;</a></li>
+<li><a href="#consolidating-the-key-table"
+id="toc-consolidating-the-key-table">Consolidating the Key
+Table</a></li>
+<li><a href="#a-dead-end-thma" id="toc-a-dead-end-thma">A dead end:
+<code>th=MA</code></a></li>
+<li><a href="#guessing-but-leaves" id="toc-guessing-but-leaves">Guessing
+&#x201C;but leaves&#x201D;</a></li>
+<li><a href="#eisg" id="toc-eisg"><code>ei=SG</code></a></li>
+<li><a href="#south-america" id="toc-south-america">&#x201C;South
+America&#x201D;</a></li>
+<li><a href="#recovering-the-keyword"
+id="toc-recovering-the-keyword">Recovering the keyword</a></li>
+</ul></li>
+</ul>
+</nav>
+<p>The Playfair Worksheet helps you solve a Playfair cipher by hand. You
+type plaintext you suspect (a tip or a guessed word), build up the key
+square letter by letter, and the worksheet deciphers every ciphertext
+pair the Key Table can already decipher. Statistics and a tool for
+combining the forms of several pairs help you find where letters belong
+in the key square.</p>
+<p>The worksheet needs a screen at least 1000 pixels wide.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.010.png"
+class="indent" alt="The tool before any text is inserted" /></p>
+<h1 id="entering-the-ciphertext">Entering the ciphertext</h1>
+<p>Type or paste the ciphertext into the <strong>Ciphertext</strong>
+box, then click <strong>Start solving</strong> or press
+<strong>Ctrl+Enter</strong>.</p>
+<ul>
+<li>Only letters count; spaces, digits and punctuation are ignored.</li>
+<li>J is read as I, as in the usual 25-letter Playfair square.</li>
+<li>The ciphertext is split into pairs. A cipher with an odd number of
+letters is refused.</li>
+</ul>
+<p>Once solving starts, the box is replaced by the ciphertext pairs,
+each with its plaintext pair beneath it.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.020.png"
+class="indent" alt="The ciphertext area once solving starts" /></p>
+<h1 id="the-ciphertext-and-plaintext">The ciphertext and plaintext</h1>
+<p>Each ciphertext pair has a plaintext pair below it. Hover over either
+one to see its position in the message, counting from 1.</p>
+<h2 id="plaintext-colors">Plaintext colors</h2>
+<ul>
+<li><strong>Blue</strong>: deciphered from the Key Table.</li>
+<li><strong>Red</strong>: deciphered from the Key Table, and changed by
+your last change to the Key Table.</li>
+<li><strong>Green</strong>: typed by you.</li>
+<li><strong>-</strong>: not known yet.</li>
+</ul>
+<p>Letters you type always take the place of what the Key Table would
+show.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.030.png"
+class="indent"
+alt="Plaintext colors once the Key Table is filled in" /></p>
+<h2 id="typing-plaintext">Typing plaintext</h2>
+<ol type="1">
+<li>Click a plaintext letter, including a hyphen. It is
+highlighted.</li>
+<li>Type a letter. The selection moves on to the next plaintext letter,
+so a whole tip can be typed in one go.</li>
+</ol>
+<p>Other keys:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Key</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Delete, hyphen or Space</td>
+<td>Clears the selected letter. Delete leaves the selection where it
+is.</td>
+</tr>
+<tr>
+<td>Backspace</td>
+<td>Clears the letter before the selection and moves back to it.</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>Cancels the selection.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="checking-typed-plaintext-against-the-key-table">Checking typed
+plaintext against the Key Table</h2>
+<p>A ciphertext pair whose plaintext you typed is highlighted:</p>
+<ul>
+<li><strong>Green</strong>: the Key Table deciphers the pair to the
+letters you typed.</li>
+<li><strong>Red</strong>: the Key Table contradicts what you typed, or
+the typed letters cannot encipher to this ciphertext in Playfair (a
+letter cannot encipher as itself).</li>
+<li><strong>No highlight</strong>: the Key Table cannot tell yet.</li>
+</ul>
+<p>Pairs deciphered by the Key Table alone are not highlighted, since
+there is nothing to check them against.</p>
+<p>Tick <strong>Color-blind display</strong> to show agreement by
+underlining and conflict by striking through, instead of green and
+red.</p>
+<h2 id="the-forms-of-one-pair">The forms of one pair</h2>
+<p><img src="playfair_guide_graphics/playfair-guide.040.png"
+class="indent"
+alt="Right-clicking a ciphertext or plaintext pair opens shapes" /></p>
+<p>Right-click a ciphertext or plaintext pair to open a window showing
+the shapes the pair can take in the key square:</p>
+<ul>
+<li><strong>Horizontal</strong>: all four letters in one row.</li>
+<li><strong>Vertical</strong>: all four letters in one column.</li>
+<li><strong>Rectangle</strong>: the four letters at the corners of a
+rectangle.</li>
+</ul>
+<p>A dot (&#xB7;) stands for a gap of unknown size. When the plaintext and
+ciphertext share a letter, the pair forms a three-letter chain, and only
+the horizontal and vertical forms are possible. The window&#x2019;s title gives
+the pair and its position.</p>
+<p>The pair needs at least one plaintext letter, typed or
+deciphered.</p>
+<h1 id="the-key-table">The Key Table</h1>
+<p>The Key Table starts as an empty 5x5 square.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.050.png"
+class="indent" alt="The Key Table starts as an empty square" /></p>
+<h2 id="placing-letters">Placing letters</h2>
+<ol type="1">
+<li>Click a cell. It is highlighted.</li>
+<li>Type a letter.</li>
+</ol>
+<p>Delete, Backspace, hyphen or Space clears the cell. Esc cancels the
+selection. Each letter appears in the Key Table only once: typing a
+letter that is already elsewhere moves it.</p>
+<h2 id="growing-and-shrinking-the-table">Growing and shrinking the
+table</h2>
+<p>While you work out where letters go, you often know how letters sit
+relative to each other before you know where they sit in the square. In
+the early stages of solving you may find you temporarily need more rows
+or columns to insert letter forms in the Key Table. The Key Table can
+grow beyond 5x5 to hold them.</p>
+<ul>
+<li><strong>+</strong> buttons, above, below, left and right of the
+table: add an empty row or column on that side.</li>
+<li><strong>&#x2212;</strong> buttons, beside each <strong>+</strong>: remove
+that side&#x2019;s row or column. Only an empty row or column can be removed,
+and the table never shrinks below 5x5.</li>
+</ul>
+<p><img src="playfair_guide_graphics/playfair-guide.060.png"
+class="indent" alt="An expanded Key Table" /></p>
+<h2 id="wrapping-around">Wrapping around</h2>
+<p>In Playfair, rows and columns wrap around: the letter after the last
+in a row is the first in that row. The worksheet wraps a row or column
+when it is exactly 5 cells long, or when it holds 5 adjacent letters: a
+complete Playfair line, whose first and last letters are therefore
+neighbors. For example, a column reading s, t, o, n, a with empty rows
+below it deciphers NS as <strong>oa</strong>, since S follows A.
+Otherwise, in a wider table it is not yet known which letters lie past
+the edge, so a letter that would need to wrap is shown as
+<strong>-</strong>.</p>
+<p>To bring a wide table down to 5x5, move its empty rows or columns to
+the edge with <strong>Rotate rows down</strong> or <strong>Rotate
+columns right</strong>, then remove them with the <strong>&#x2212;</strong>
+buttons.</p>
+<h1 id="buttons">Buttons</h1>
+<h2 id="start-over">Start over</h2>
+<p>Clears the Key Table and all typed plaintext, and returns to the
+ciphertext box with the ciphertext still in it.</p>
+<h2 id="erase-cipher">Erase cipher</h2>
+<p>After you confirm, erases the ciphertext and all work on it.</p>
+<h2 id="clear-key-table">Clear Key Table</h2>
+<p>Empties the Key Table and returns it to 5x5. The ciphertext and typed
+plaintext are kept. This can be undone.</p>
+<h2 id="undo-and-redo">Undo and Redo</h2>
+<p><strong>Undo</strong> reverses the last change; <strong>Redo</strong>
+brings back the last change undone. Changes that can be undone
+include:</p>
+<ul>
+<li>placing or clearing a letter in the Key Table;</li>
+<li>typing or clearing plaintext;</li>
+<li>adding or removing rows and columns;</li>
+<li>swapping rows with rows or columns with columns, merging, inserting
+and rotating;</li>
+<li>clearing the Key Table.</li>
+</ul>
+<p>Undo also restores the Key Table&#x2019;s size.</p>
+<h2
+id="save-work-to-disk-retrieve-work-from-disk-clear-work-from-disk">Save
+work to disk, Retrieve work from disk, Clear work from disk</h2>
+<ul>
+<li><strong>Save work to disk</strong> stores the ciphertext, the Key
+Table (with its size) and your typed plaintext in this browser. A new
+save replaces the previous one.</li>
+<li><strong>Retrieve work from disk</strong> loads the saved work,
+replacing the current work.</li>
+<li><strong>Clear work from disk</strong> deletes the saved work.</li>
+</ul>
+<p>The work is kept in the browser&#x2019;s local storage, not in a file, so it
+is only available in the same browser on the same computer.</p>
+<h2 id="show-statistics">Show statistics</h2>
+<p>Opens the Statistics window:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.070.png"
+class="indent" alt="The statistics window" /></p>
+<ul>
+<li><strong>Frequency Count</strong>: each letter&#x2019;s count in the
+ciphertext, highest first. A gap separates the letters that occur at
+least as often as the average from those that occur less often.</li>
+<li><strong>Digram Frequency Count</strong>: each ciphertext pair&#x2019;s
+count, highest first, with ties in alphabetical order.</li>
+<li><strong>List of REVERSALS</strong>: ciphertext pairs that also occur
+reversed, such as EW and WE, with their counts. In Playfair a reversed
+ciphertext pair deciphers to the reversed plaintext pair.</li>
+<li><strong>Combined Frequency Tally</strong>: for each letter, the
+letters that come before it (to the left of the dots, read leftward) and
+after it (to the right) within the ciphertext pairs. On each side the
+most frequent letters are nearest the letter, with ties in alphabetical
+order.</li>
+</ul>
+<h2 id="combine-digram-forms">Combine digram forms</h2>
+<p>Opens a window for combining the forms of several pairs into one
+arrangement of letters, following LANAKI&#x2019;s method.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.080.png"
+class="indent"
+alt="A partially filled Combine digram forms window" /></p>
+<p>The window lists each pair with at least one plaintext letter that
+Playfair could encipher as its ciphertext, for example
+<code>Position 9: er=DZ</code>. A pair that occurs more than once is
+listed only at its first position.</p>
+<p>Each pair offers the forms <strong>none</strong>,
+<strong>vertical</strong>, <strong>horizontal</strong> and
+<strong>diagonal</strong> (the rectangle form). A pair that forms a
+chain has no diagonal form.</p>
+<ul>
+<li>When the window opens, each pair that the Key Table fully deciphers
+starts on the form the Key Table gives it. The others start on
+<strong>none</strong>.</li>
+<li><strong>Combine</strong> merges every pair whose form is not
+<strong>none</strong>, and shows the result below the buttons. The
+heading lists the forms used, for example <code>1/h - 7/v - 16/d</code>.
+In the arrangement, a dot (&#xB7;) marks letters known to share a row or
+column at a distance not yet known, and <strong>-</strong> marks a
+plaintext letter not known yet. If the chosen forms contradict each
+other, a red message names the pair that cannot be combined, and with
+which forms.</li>
+<li><strong>Refresh</strong> adds pairs whose plaintext was typed since
+the window was opened. Forms you chose are kept; pairs still on
+<strong>none</strong> take the form the Key Table gives them.</li>
+<li><strong>Close</strong> closes the window.</li>
+</ul>
+<p>The window can be resized by dragging its bottom-right corner; the
+list of positions grows with it.</p>
+<p>The next four sections cover the buttons in the frame labeled
+<strong>Key Table</strong>. All of them rearrange the Key Table.</p>
+<h2 id="swap-rows-or-columns">Swap rows or columns</h2>
+<ol type="1">
+<li>Click the yellow boxes of two rows or two columns.</li>
+<li>Click <strong>Swap</strong>, or <strong>Cancel</strong> to go
+back.</li>
+</ol>
+<p>A row can be swapped with a column only while the Key Table is
+square. Swapping a row with a column cannot be undone.</p>
+<h2 id="merge-rowcolumn-1-into-2">Merge row/column 1 into 2</h2>
+<ol type="1">
+<li>Click the yellow box of the row or column to merge from (marked 1),
+then the one to merge into (marked 2).</li>
+<li>Click <strong>Merge</strong>, or <strong>Cancel</strong> to go
+back.</li>
+</ol>
+<p>The letters of row or column 1 move into the matching cells of row or
+column 2. The merge is refused if any of those cells already holds a
+letter.</p>
+<h2 id="insert-row-below-and-insert-column-on-right">Insert row below
+and Insert column on right</h2>
+<ol type="1">
+<li>Click the yellow box of a row (or column).</li>
+<li>Click <strong>Insert</strong>, or <strong>Cancel</strong> to go
+back.</li>
+</ol>
+<p>An empty row is inserted below the chosen row, or an empty column to
+the right of the chosen column.</p>
+<h2 id="rotate-rows-down-and-rotate-columns-right">Rotate rows down and
+Rotate columns right</h2>
+<ul>
+<li><strong>Rotate rows down</strong> moves every row down one; the
+bottom row goes to the top.</li>
+<li><strong>Rotate columns right</strong> moves every column right one;
+the right-most column goes to the left.</li>
+</ul>
+<div class="indent">
+<p>Rotating rows or columns in a Playfair square is non-destructive:
+every rotation of the Key Table is an equivalent key that enciphers
+every pair exactly the same way, so no ct/pt pair is ever broken.</p>
+</div>
+<h2 id="guide-and-about">Guide and About</h2>
+<ul>
+<li><strong>Guide</strong> opens this guide.</li>
+<li><strong>About</strong> shows the worksheet&#x2019;s version.</li>
+</ul>
+<h2 id="windows">Windows</h2>
+<p>The Statistics, Combine digram forms and pair forms windows can be
+moved by dragging their title bars.</p>
+<h1 id="worked-example">Worked example</h1>
+<p>Let&#x2019;s demonstrate an entire Playfair-solving session, showing every
+step performed and every feature used. We&#x2019;ll solve BION&#x2019;s Playfair con
+found in the JA2026 issue of The Cryptogram.</p>
+<h2 id="the-entire-con">The entire con</h2>
+<div class="indent">
+<pre class="frame"><code>E-17. Playfair. Only one kind of food. BION
+MA RU SG TN VS FE ME MA DB NS QO SX YA TN OR FH RD PE BH KC GF BD
+SO TA NO FD WS EV MO SB BR TO BD NA YZ FE ME ON SL TN.
+(GF BD=ic he atsnothin-)</code></pre>
+</div>
+<p>The puzzle comes complete with a ciphertext, a hint (&#x201C;Only one kind
+of food&#x201D;), and a tip (&#x201C;GF BD=ic he atsnothin-&#x201D;). Here is what the tool
+looks like with the ciphertext ready to solve:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.090.png"
+class="indent" alt="The tool primed with the ciphertext" /></p>
+<h2 id="entering-the-tip">Entering the tip</h2>
+<p>To place the tip, we&#x2019;ll use BION&#x2019;s <a
+href="https://williammason.github.io/rec-crypt/gadget_forms/seriated_playfair_crib_drag.html">&#x201C;Playfair
+and Seriated Playfair Crib Drag&#x201D; gadget</a> to locate the placement
+position:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.100.png"
+class="indent" alt="Placing the tip with the Playfair crib drag" /></p>
+<p>Luckily the tip can be positioned in only one way. We insert the
+plaintext in the ciphertext area. You can insert it easily by clicking
+the hyphen under &#x201C;GF&#x201D;:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.110.png"
+class="indent"
+alt="Highlighting the first plaintext letter position" /></p>
+<p>and typing &#x201C;icheatsnothin&#x201D;:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.120.png"
+class="indent" alt="After filling in the plaintext tip" /></p>
+<h2 id="building-the-key-square">Building the key square</h2>
+<p>To take advantage of the tip, we need to fill in the Key Table. Doing
+so will decrypt additional digrams, which will help with the solution.
+The general method is to join ct/pt pairs&#x2019; forms (i.e., vertical,
+horizontal, and diagonal) together in a consistent fashion.</p>
+<p>To help us do this, we will make ample use of the &#x201C;Combine digram
+forms&#x201D; feature.</p>
+<h2 id="using-the-combine-digram-forms-button">Using the &#x201C;Combine digram
+forms&#x201D; button</h2>
+<p>The &#x201C;Combine digram forms&#x201D; feature makes it easy to join different
+ct/pt pairs together in an error-free fashion.</p>
+<p>We begin by clicking the &#x201C;Combine digram forms&#x201D; button:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.130.png"
+class="indent" alt="The initial combine digram forms window" /></p>
+<p>The rows in this window correspond to the ct/pt pairs in the
+ciphertext area. All of the rows have an initial state of &#x2018;none&#x2019;,
+meaning that we have not yet decided the form of that digram pair.</p>
+<h2 id="selecting-the-first-digrams-to-join">Selecting the first digrams
+to join</h2>
+<p>We&#x2019;re looking for ct/pt pairs that share letters, and immediately
+notice positions 23 (<code>at=SO</code>) and 24 (<code>sn=TA</code>).
+Set their states to &#x2018;vertical&#x2019; and click <code>Combine</code>:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.140.png"
+class="indent" alt="Positions 23 and 24 combine vertically" /></p>
+<p>This tells us that positions 23 and 24 can be joined vertically as
+<code>ASTON</code>.</p>
+<p>But, you may ask, can they both be joined in any other combination?
+You can answer this by playing with the radio buttons and clicking
+Combine. If the digrams cannot be joined, you will see a warning message
+in <span style="color:red">red</span>. Here are two invalid
+combinations:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.150.png"
+class="indent"
+alt="Positions 23 and 24 do not combine vertically and horizontally" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.160.png"
+class="indent"
+alt="Positions 23 and 24 do not combine vertically and diagonally" /></p>
+<p>It is true that they can both be joined horizontally:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.170.png"
+class="indent" alt="Positions 23 and 24 combine horizontally" /></p>
+<p>At this stage, we arbitrarily join them vertically. We may find
+eventually that the square needs to be transposed (rows and columns
+swapped).</p>
+<h2 id="inserting-the-joined-digrams-into-the-key-table">Inserting the
+joined digrams into the Key Table</h2>
+<p>Let&#x2019;s insert the joined digrams in the Key Table:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.180.png"
+class="indent" alt="After inserting the first joined digrams" /></p>
+<p>We can see immediate gains:</p>
+<ul>
+<li>The plaintext letters we inserted manually are in <span
+style="color:green">green</span>.</li>
+<li>The manually entered ct/pt pairs that agree with the Key Table have
+their ciphertext highlighted in <span
+style="color:green">green</span>.</li>
+<li>New ct/pt pairs derived from the Key Table are in <span
+style="color:red">red</span> or <span style="color:blue">blue</span>.
+<ul>
+<li>See the section above titled <a href="#plaintext-colors">Plaintext
+colors</a> for the differences between the colors.</li>
+</ul></li>
+</ul>
+<p>Since position 25 (<code>ot=NO</code>) has all of its letters in
+common with the Key Table, let&#x2019;s set it to &#x201C;vertical&#x201D; and click
+&#x201C;Combine&#x201D;:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.190.png"
+class="indent" alt="Adding position 25 to the joined digrams" /></p>
+<p>As expected, it is consistent with the Key Table.</p>
+<p>To keep the Combine digram forms window up-to-date, click the
+&#x201C;Refresh&#x201D; button:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.200.png"
+class="indent" alt="A refreshed Combine digram forms window" /></p>
+<div class="highlight">
+<p>The Combine digram forms window can stay open all the time,
+refreshing it whenever necessary. Should the window be closed, reopening
+it will reinitialize all lines in the window to what it sees in the
+ciphertext area.</p>
+</div>
+<h2 id="inserting-another-digram-into-the-key-table-ngws">Inserting
+another digram into the Key Table: <code>ng=WS</code></h2>
+<p>There are no other complete tip digrams with two or more letters in
+common with those already in the Key Table, so we&#x2019;re going to search for
+other tip digrams we can join.</p>
+<p>For our next step, let&#x2019;s extend the plaintext &#x201C;nothin&#x201D; by adding an
+obvious &#x201C;g&#x201D; in the ciphertext area to make it &#x201C;nothing&#x201D;. Refreshing the
+Combine window shows:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.210.png"
+class="indent" alt="After adding g to make nothing" /></p>
+<p>The new digram pair (<code>ng=WS</code>) has two letters in common
+with the existing Key Table. Using the Combine digram forms window, we
+find the only way to join this new digram pair is diagonally:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.220.png"
+class="indent"
+alt="Joining the new digram pair to the existing ones" /></p>
+<p>Here&#x2019;s what the Key Table looks like now:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.230.png"
+class="indent" alt="The Key Table after adding ng=WS" /></p>
+<div class="highlight">
+<p>If you prefer that your Key Table look exactly like the Combine
+window&#x2019;s diagram, just use the Key Table&#x2019;s swap, insert, and rotate
+buttons to rearrange the rows and columns. Rearranging our Key Table to
+match the Combine window&#x2019;s diagram gives us the following Key Table.</p>
+</div>
+<p><img src="playfair_guide_graphics/playfair-guide.240.png"
+class="indent" alt="Rearranged Key Table" /></p>
+<h2 id="completing-a-plaintext-phrase-to-do-so">Completing a plaintext
+phrase (&#x201C;to <u>do</u> so&#x201D;)</h2>
+<p>The last six letters of the plaintext look like &#x201C;to do so&#x201D;, so we
+insert &#x201C;do&#x201D; in position 39.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.250.png"
+class="indent" alt="After integrating to do so" /></p>
+<p>Refreshing the Combine digram forms window and checking the three
+possible states, we see the new pair (<code>do=SL</code>) can only be
+joined to the Key Table in diagonal mode:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.251.png"
+class="indent" alt="The Combine window" /></p>
+<p>We can combine the new pair (<code>do=SL</code>), in diagonal mode,
+into the existing Key Table:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.255.png"
+class="indent" alt="Key Table after &#x2018;to do so&#x2019;" /></p>
+<div class="highlight">
+<p>Notice that, in our tentative Key Table, we have inserted a blank
+column as the right-most column. This was done deliberately; without the
+empty column, the letters S and D would be cyclically adjacent, which we
+have not yet established.</p>
+<p>This is an important point to keep in mind while using the worksheet.
+We will see other examples later on.</p>
+</div>
+<h2 id="integrate-position-21-icgf">Integrate position 21
+(<code>ic=GF</code>)</h2>
+<p>By now we know the routine: refresh the Combine window, and see
+whether a digram pair can be joined in vertical, horizontal, or diagonal
+state. The Combine window will show us what digram pairs need to be
+integrated.</p>
+<p><img src="playfair_guide_graphics/playfair-guide.260.png"
+class="indent" alt="The current Combine digram forms window" /></p>
+<p>Let&#x2019;s attempt to integrate <code>ic=GF</code> at position 21. We find
+that this digram pair can be integrated in either vertical or diagonal
+mode:</p>
+<div class="indent">
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Vertical</th>
+<th>Diagonal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><img src="playfair_guide_graphics/playfair-guide.270.png"
+alt="Vertical" /></td>
+<td><img src="playfair_guide_graphics/playfair-guide.271.png"
+alt="Diagonal" /></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Using the process of elimination, we will try to integrate the pair
+in vertical mode. If this proves invalid, we will integrate in diagonal
+mode.</p>
+<div class="highlight">
+<p>Using the process of elimination is a common and powerful method when
+solving Playfair ciphers.</p>
+<p>To enable you to backtrack to the current worksheet state if
+necessary, make frequent use of the &#x201C;Save work to disk&#x201D; feature before
+embarking on a process of elimination. Saving the current state allows
+you to return to the point just before testing different lines of
+thought.</p>
+</div>
+<p>Click the &#x201C;Save work to disk&#x201D; button in the main window before
+proceeding. This will enable us to test the diagonal mode should
+vertical mode fail.</p>
+<h3 id="integrating-icgf-in-vertical-mode">Integrating
+<code>ic=GF</code> in vertical mode</h3>
+<p>Here is the Key Table when <code>ic=GF</code> is integrated in
+vertical mode:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.280.png"
+class="indent" alt="ic=GF integrated in vertical mode" /></p>
+<div class="highlight">
+<p>Here we have another example of inserting blank rows/columns to
+suppress non-proven cyclic adjacency.</p>
+<p>In the above Key Table, we do not yet know whether the letters G and
+F are vertically adjacent. We therefore add a blank row at the bottom of
+the Key Table to prevent this.</p>
+</div>
+<p>The tool has updated the ciphertext area:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.290.png"
+class="indent" alt="ic=GF integrated in vertical mode" /></p>
+<p>The digram pair in position 26 (<code>hi=FD</code>) turned red
+because of the changes we made to the Key Table. This, on its own, does
+not invalidate the vertical mode hypothesis. We need to see if we can
+rearrange the Key Table so this pair becomes valid again, while
+preserving everything else in a valid state.</p>
+<p>Right-clicking position 26 shows the different letter forms of the
+pair:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.300.png"
+class="indent" alt="Possible letter forms for hi=FD" /></p>
+<p>This is the challenging part of this integration: comparing these
+letter forms with the Key Table, we can prove that no amount of merging,
+swapping, or inserting of rows/columns can insert any of the three
+letter forms into the Key Table. The problem is that the position of the
+letter G <b>prevents I and D from ever sharing a common row or
+column</b>.</p>
+<p>Having eliminated vertical mode, backtrack to our last safe state by
+(a) clicking the &#x201C;Retrieve work from disk&#x201D; button, and (b) inserting the
+diagonal mode letter form in the Key Table:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.310.png"
+class="indent" alt="ic=GF integrated in diagonal mode" /></p>
+<div class="highlight">
+<p>You can make use of the &#x201C;Insert column on right&#x201D; and the bottom &#x201C;+&#x201D;
+buttons to set up your new Key Table.</p>
+</div>
+<p>It is reassuring to see that the entire ciphertext area shows no
+pairs in red and nothing conflicts with the Key Table:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.320.png"
+class="indent"
+alt="Ciphertext area after ic=GF integrated in diagonal mode" /></p>
+<h2 id="take-a-snapshot-of-the-current-state">Take a snapshot of the
+current state</h2>
+<p>As mentioned, since we are in a valid-looking state, take a snapshot
+of the current state by clicking &#x201C;Save work to disk&#x201D;.</p>
+<h2 id="position-26-hifd-can-only-be-joined-in-diagonal-mode">Position
+26 (<code>hi=FD</code>) can only be joined in diagonal mode</h2>
+<p><img src="playfair_guide_graphics/playfair-guide.330.png"
+class="indent"
+alt="The Combine window showing position 26 integrated in diagonal mode" /></p>
+<p>The Key Table now looks like:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.340.png"
+class="indent"
+alt="The Key Table set up for position 26 in diagonal mode" /></p>
+<h2 id="integrate-position-20-whkc-diagonally">Integrate position 20
+(<code>wh=KC</code>) diagonally</h2>
+<p>Positions 20-27 in the ciphertext area look like &#x201C;<u>wh</u>ich eats
+nothing&#x201D;, so we will insert <code>wh=KC</code> in the ciphertext area
+and refresh the Combine digram forms window:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.350.png"
+class="indent"
+alt="The Combine window showing position 20 integrated in diagonal mode" /></p>
+<p><code>wh=KC</code> only fits diagonally:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.360.png"
+class="indent" alt="After integrating wh=KC" /></p>
+<div class="highlight">
+<p>We used <b>Swap rows or columns</b> to rearrange the Key Table.</p>
+</div>
+<h2 id="integrate-position-22-hebd-diagonally">Integrate position 22
+(<code>he=BD</code>) diagonally</h2>
+<p>Position 22 (<code>he=BD</code>) only integrates in diagonal
+mode:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.370.png"
+class="indent" alt="After integrating he=BD" /></p>
+<h2 id="the-only-bird-to-do-so">&#x201C;The only bird to do so&#x201D;</h2>
+<p>Looking at the Combine window, we see we&#x2019;ve integrated every digram
+pair in the ciphertext area. To continue, we&#x2019;ll need to guess at
+probable plaintext to assimilate more letters into the Key Table.</p>
+<p>Let&#x2019;s look at the ciphertext area:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.380.png"
+class="indent"
+alt="Ciphertext area when all Combine lines are integrated" /></p>
+<p>The highlighted letters suggest the phrase &#x201C;the only bird to do so&#x201D;.
+We know the drill:</p>
+<ul>
+<li>Insert the plaintext letters in the ciphertext area</li>
+<li>Refresh the Combine window</li>
+<li>Determine how the digram pairs will be integrated into the Key
+Table</li>
+</ul>
+<p>First, insert the suspected plaintext:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.390.png"
+class="indent" alt="Ciphertext area when &#x2018;ly&#x2019; and &#x2018;rd&#x2019; inserted" /></p>
+<p>Refreshing the Combine window:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.400.png"
+class="indent" alt="The refreshed Combine window" /></p>
+<p>Playing with the letter form modes shows that:</p>
+<ul>
+<li><code>ly=YZ</code> fits only in horizontal mode</li>
+<li><code>rd=ME</code> fits only in diagonal mode</li>
+</ul>
+<p><img src="playfair_guide_graphics/playfair-guide.410.png"
+class="indent" alt="Both ly=YZ and rd=ME are joined" /></p>
+<p>Setting the Key Table:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.420.png"
+class="indent" alt="After setting the Key Table" /></p>
+<div class="highlight">
+<p>Before proceeding, now is a good time to save the current state by
+clicking &#x201C;Save work to disk&#x201D;.</p>
+</div>
+<h2 id="consolidating-the-key-table">Consolidating the Key Table</h2>
+<p>One path forward is to guess at more plaintext, which you can
+probably do easily (e.g., &#x201C;which eats nothing <u>but leaves</u> &#x2026;&#x201D;). We
+will take a different path: consolidating the Key Table by merging
+rows/columns within the square:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.430.png"
+class="indent" alt="The current Key Table" /></p>
+<p>The red-rectangled row (i.e., b-f-h-c) currently sits outside of the
+five rows (i.e., beginning with &#x201C;stona&#x201D;). It can be merged (not
+swapped!) into two of the rows, highlighted in green. Only one of the
+merges should be valid, so we&#x2019;ll use the process of elimination to
+identify the correct row merge.</p>
+<p>First, let&#x2019;s merge the <code>b-f-h-c</code> row into the
+<code>t</code> row. To merge, click the &#x201C;Merge row/column 1 into 2&#x201D;
+button:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.440.png"
+class="indent" alt="During the merge rows step" /></p>
+<p>Click &#x201C;Merge&#x201D; to complete the merge:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.450.png"
+class="indent" alt="After the merge rows step" /></p>
+<p>So far, so good: no contradictions or problems encountered.</p>
+<p>The bottom-most row in the Key Table (i.e., &#x201C;r-m&#x201D;) must be merged
+into the &#x201C;a&#x201D; row. Performing the merge and trimming unnecessary blank
+rows (note: we need the bottom empty row to prevent unwanted cyclic
+adjacency) gives:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.460.png"
+class="indent" alt="After the second merge and trimming" /></p>
+<p>Refreshing the Combine window shows three more partial pairs to
+integrate:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.470.png"
+class="indent"
+alt="Combine window after the second merge and trimming" /></p>
+<p>All three pairs (i.e., positions 13, 15, and 31) integrate into the
+existing Key Table with no changes, leaving no more digram pairs to
+integrate:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.480.png"
+class="indent"
+alt="No more unassigned digrams in the Combine window" /></p>
+<h2 id="a-dead-end-thma">A dead end: <code>th=MA</code></h2>
+<p>With no more candidate digram pairs to merge into the Key Table, we
+must come up with more plaintext. A good guess is <code>th=MA</code>,
+which occurs twice in the ciphertext. The ciphertext area has
+highlighted <code>th=MA</code> in red, denoting a problem. The problem
+is that T and H are on the same row in the Key Table, and (a) there is
+no room to add the letters A and M to the same row, and (b) A already
+belongs to a different row:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.490.png"
+class="indent"
+alt="Ciphertext area - the proposed merge will not work" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.500.png"
+class="indent" alt="Key Table - the proposed merge will not work" /></p>
+<p>Since <code>th=MA</code> does not fit, <u>no obvious plaintext
+presents itself</u>. This configuration is not proven wrong, but let&#x2019;s
+try the other row merge to see whether it leads to a solution.</p>
+<p>Backtrack to the last known snapshot by clicking &#x201C;Retrieve work from
+disk&#x201D;. This time:</p>
+<ul>
+<li>Merge row &#x201C;b-f-h-c&#x201D; into row &#x2018;a&#x2019; (rather than row &#x2018;t&#x2019;)</li>
+<li>Merge row &#x201C;r-m&#x201D; into row &#x2018;t&#x2019;</li>
+<li>Trim unneeded rows</li>
+</ul>
+<p><img src="playfair_guide_graphics/playfair-guide.510.png"
+class="indent" alt="Key Table after the two merges and trimming" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.515.png"
+class="indent"
+alt="Ciphertext area after the two merges and trimming" /></p>
+<h2 id="guessing-but-leaves">Guessing &#x201C;but leaves&#x201D;</h2>
+<p>The plaintext suggests the text <code>which eats nothing <u>but
+leaves</u>, the only bird to do so</code>. Insert the plaintext, use the
+Combine window, and update the Key Table:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.520.png"
+class="indent"
+alt="Combine window after inserting &#x2018;but&#x2019; and &#x2018;leaves&#x2019;" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.530.png"
+class="indent" alt="Key Table after inserting &#x2018;but&#x2019; and &#x2018;leaves&#x2019;" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.540.png"
+class="indent"
+alt="Ciphertext area after inserting &#x2018;but&#x2019; and &#x2018;leaves&#x2019;" /></p>
+<h2 id="eisg"><code>ei=SG</code></h2>
+<p>In position 3, <code>SG</code> seems to be <code>ei</code>. Filling
+in the plaintext shows a red digram pair:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.550.png"
+class="indent" alt="Ciphertext area after inserting &#x2018;ei&#x2019;" /></p>
+<p>Can we rearrange the Key Table so <code>ei=SG</code> is valid and
+green? Yes! We can arrange the Key Table to support the horizontal
+letter form:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.560.png"
+class="indent" alt="The three possible letter forms for ei=SG" /></p>
+<p>Use the insert, swap and merge operations to integrate the digram
+letter form into the Key Table. We begin with this:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.570.png"
+class="indent" alt="Key Table before integrating ei=SG" /></p>
+<p>and with careful column manipulation we integrate <code>ei=SG</code>
+into this:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.580.png"
+class="indent" alt="Key Table after integrating ei=SG" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.585.png"
+class="indent" alt="Ciphertext area after integrating ei=SG" /></p>
+<h2 id="south-america">&#x201C;South America&#x201D;</h2>
+<p>The sequence:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.590.png"
+class="indent" alt="Partial plaintext sequence" /></p>
+<p>suggests &#x201C;south america&#x201D;. Filling in the ciphertext area gives two
+invalid digram pairs:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.600.png"
+class="indent" alt="Invalid pairs in the ciphertext area" /></p>
+<p>We are able to massage the Key Table to revalidate these two pairs.
+Here are their letter forms:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.610.png"
+class="indent" alt="Letter forms for ha=FH" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.615.png"
+class="indent" alt="Letter forms for ca=BH" /></p>
+<p>Integrating them into the Key Table, we get:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.620.png"
+class="indent" alt="Key Table after integration" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.625.png"
+class="indent" alt="Ciphertext area after integration" /></p>
+<h2 id="recovering-the-keyword">Recovering the keyword</h2>
+<p>The final step is to rotate the rows/columns to discover the keyword
+and writing-in method:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.630.png"
+class="indent" alt="After rotating the Key Table" /></p>
+<p>So the keyword is DIGESTION and the writing-in method is a clockwise
+spiral from the top-left corner. We can complete the square:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.640.png"
+class="indent" alt="The completed Key Table square" /></p>
+<p><img src="playfair_guide_graphics/playfair-guide.645.png"
+class="indent" alt="The completed ciphertext area" /></p>
+<p>The solution can now be read: &#x201C;<i>There is one bird, the Hoatzin of
+South America, which eats nothing but leaves, the only bird to do
+so.</i>&#x201D; The hint indeed hinted at the solution: &#x201C;Only one kind of
+food&#x201D;.</p>
+<p>Congratulations, we solved it!</p>
+</body>
+</html>
