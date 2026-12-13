@@ -1,0 +1,16 @@
+.indent {
+  margin-left: 2em;
+}
+
+pre.frame {
+  display: inline-block;
+  border: 1px solid #808080;
+  padding: 0.5em 1em;
+}
+
+.highlight {
+  margin-left: 2em;
+  padding: 0.5em 1em;
+  background-color: #ffff00;
+  width: fit-content;
+}

@@ -227,9 +227,18 @@ function find_letter(letter) {
 	return(null);
 }
 
-// A row or column wraps around only when it is a full Playfair line of 5 cells; on a larger
-// table the neighbour past the edge is not known yet, so that letter stays undecided (null).
-function preceding_index(index, first, last) {
+function has_letter(cell) {
+	return(/[a-z]/.test(play_key[cell] || ''));
+}
+
+// A row or column wraps around when it is a full Playfair line: 5 cells long, or holding a run of
+// 5 adjacent letters, whose two ends must then be neighbours. Otherwise the neighbour past the edge
+// is not known yet, so that letter stays undecided (null).
+function preceding_index(index, first, last, has_letter_at) {
+	var run_start = index, run_end = index;
+	while (run_start > first && has_letter_at(run_start-1)) run_start--;
+	while (run_end < last && has_letter_at(run_end+1)) run_end++;
+	if (run_end-run_start+1 == KEY_SQUARE_SIZE) return(index > run_start ? index-1 : run_end);
 	if (index > first) return(index-1);
 	return(last-first+1 == KEY_SQUARE_SIZE ? last : null);
 }
@@ -243,12 +252,12 @@ function key_lookup(c) {
 	row2 = cell_row(cell2); column2 = cell_column(cell2);
 	if (row1 == row2)
 		cells = [column1, column2].map(function(column) {
-			var left = preceding_index(column, first_column, last_column);
+			var left = preceding_index(column, first_column, last_column, function(k) { return(has_letter(cell_name(row1, k))); });
 			return(left == null ? null : cell_name(row1, left));
 		});
 	else if (column1 == column2)
 		cells = [row1, row2].map(function(row) {
-			var above = preceding_index(row, first_row, last_row);
+			var above = preceding_index(row, first_row, last_row, function(k) { return(has_letter(cell_name(k, column1))); });
 			return(above == null ? null : cell_name(above, column1));
 		});
 	else
@@ -448,12 +457,12 @@ function selectmouse(e)
 	  select_plaintext(parseInt(fobj.className.slice(5)));
 	  return false;
   }
-  else if (fobj.className=="keycell") {
-	  select_key_cell(fobj.dataset.cell);
+  else if (fobj.className=="keycell" || fobj.className=="keycellbox") {
+	  select_key_cell((fobj.className=="keycellbox" ? fobj.firstElementChild : fobj).dataset.cell);
 	  return false;
   }
-  else if (fobj.className=="selectbox") {
-	  select_line(fobj.id);
+  else if (fobj.className=="selectbox" || fobj.className=="selectcell") {
+	  select_line(fobj.className=="selectcell" ? fobj.firstElementChild.id : fobj.id);
 	  return false;
   }
   else if (fobj.className=="drag_bar") {
@@ -616,7 +625,15 @@ function reversals_html(order) {
 	return('<b>List of REVERSALS</b><pre style="column-count:'+Math.ceil(lines.length/10)+';">'+lines.join('\n')+'</pre>');
 }
 
-// each letter's partners within its ciphertext pairs, nearest first: those before it read leftward
+// the most frequent partner first, ties in alphabetical order
+function by_frequency(partners) {
+	var counts = {};
+	partners.forEach(function(letter) { counts[letter] = (counts[letter] || 0)+1; });
+	return(partners.slice().sort(function(a, b) { return(counts[b]-counts[a] || (a < b ? -1 : a > b ? 1 : 0)); }));
+}
+
+// each letter's partners within its ciphertext pairs, the most frequent nearest the letter:
+// those before it read leftward
 function combined_tally_html() {
 	var before = {}, after = {}, width, lines;
 	letters.slice(0, -1).split('').forEach(function(letter) { before[letter] = []; after[letter] = []; });
@@ -626,9 +643,9 @@ function combined_tally_html() {
 	});
 	width = Math.max.apply(null, Object.keys(before).map(function(letter) { return(before[letter].length); }))*2;
 	lines = letters.slice(0, -1).split('').map(function(letter) {
-		var left = before[letter].slice().reverse().join(' ');
+		var left = by_frequency(before[letter]).reverse().join(' ');
 		while (left.length < width) left = ' '+left;
-		return(left+' . '+letter+' . '+after[letter].join(' '));
+		return(left+' . '+letter+' . '+by_frequency(after[letter]).join(' '));
 	});
 	return('<b>Combined Frequency Tally</b><pre>'+lines.join('\n')+'</pre>');
 }
@@ -962,8 +979,9 @@ function screen_check() {
 
 var CELL_STYLE = 'border: 2px solid black; margin-right:-2px;';
 
-function selection_box_html(id) {
-	return('<span style="'+CELL_STYLE+' background: yellow;">&nbsp<span id="'+id+'" class="selectbox">&nbsp</span>&nbsp</span>');
+function selection_box_html(id, disabled) {
+	if (disabled) return('<span style="'+CELL_STYLE+' background: #a0a0a0;">&nbsp&nbsp&nbsp</span>');
+	return('<span class="selectcell" style="'+CELL_STYLE+' background: yellow;">&nbsp<span id="'+id+'" class="selectbox">&nbsp</span>&nbsp</span>');
 }
 
 // while lines are being selected the + and - buttons are hidden rather than left out, so the key table keeps its place
@@ -980,19 +998,19 @@ function edge_buttons(side, where, direction, hidden) {
 		+ '</div>');
 }
 
-// selecting, when given, lists the rows and columns that get a yellow selection box
+// selecting, when given, lists the rows and columns that get a selection box, and which of those boxes are disabled
 function key_table_html(selecting) {
-	var s = '';
+	var s = '', disabled = (selecting && selecting.disabled) || [];
 	key_rows().forEach(function(row) {
 		key_columns().forEach(function(column) {
 			var cell = cell_name(row, column);
-			s += '<span style="'+CELL_STYLE+' background: white;">&nbsp<span id="'+key_cell_id(cell)+'" class="keycell" data-cell="'+cell+'" style="color:blue">'+play_key[cell]+'</span>&nbsp</span>';
+			s += '<span class="keycellbox" style="'+CELL_STYLE+' background: white;">&nbsp<span id="'+key_cell_id(cell)+'" class="keycell" data-cell="'+cell+'" style="color:blue">'+play_key[cell]+'</span>&nbsp</span>';
 		});
-		if (selecting && selecting.rows.indexOf(row) >= 0) s += selection_box_html('row_'+row);
+		if (selecting && selecting.rows.indexOf(row) >= 0) s += selection_box_html('row_'+row, disabled.indexOf('row_'+row) >= 0);
 		s += '<br>';
 	});
 	if (selecting)
-		selecting.columns.forEach(function(column) { s += selection_box_html('column_'+column); });
+		selecting.columns.forEach(function(column) { s += selection_box_html('column_'+column, disabled.indexOf('column_'+column) >= 0); });
 	return(s);
 }
 
@@ -1102,12 +1120,15 @@ function set_original_buttons() {
 	str = str + '<INPUT onclick=show_statistics(); type=button value="Show statistics" title="Show the frequency count, reversals and combined frequency tally" >';
 	str = str + '<INPUT onclick=show_combine_forms(); type=button value="Combine digram forms" title="Combine the possible forms of several pairs to build up the key square" >';
 	str += '<br><br>';
-	str = str + '<INPUT onclick=setup_swap(); type=button value="Swap rows or columns in key" title="Choose two rows or columns of the key table and swap them" ><br>';
+	str += '<fieldset style="display:inline-block; border:1px solid #808080; padding:4px 8px 6px;"><legend>Key Table</legend>';
+	str = str + '<INPUT onclick=setup_swap(); type=button value="Swap rows or columns" title="Choose two rows or columns of the key table and swap them" ><br>';
 	str = str + '<INPUT onclick=setup_merge(); type=button value="Merge row/column 1 into 2" title="Move the letters of one row or column into the empty cells of another" ><br>';
 	str = str + '<INPUT onclick="setup_insert(\'row\');" type=button value="Insert row below" title="Insert an empty row below a chosen row" >';
 	str = str + '<INPUT onclick="setup_insert(\'column\');" type=button value="Insert column on right" title="Insert an empty column to the right of a chosen column" ><br>';
-	str = str + '<INPUT onclick="rotate_key(1, 0);" type=button value="Rotate rows" title="Move every row down one, the bottom row going to the top" >';
-	str = str + '<INPUT onclick="rotate_key(0, 1);" type=button value="Rotate columns" title="Move every column right one, the right-most column going to the left" >';
+	str = str + '<INPUT onclick=setup_delete(); type=button value="Delete rows/columns" title="Delete chosen empty rows and columns" ><br>';
+	str = str + '<INPUT onclick="rotate_key(1, 0);" type=button value="Rotate rows down" title="Move every row down one, the bottom row going to the top" >';
+	str = str + '<INPUT onclick="rotate_key(0, 1);" type=button value="Rotate columns right" title="Move every column right one, the right-most column going to the left" >';
+	str += '</fieldset>';
 	document.getElementById('button_actions').innerHTML= str;	
 }
 
@@ -1278,6 +1299,54 @@ function do_insert() {
 	restore_original();
 }
 
+function setup_delete() {
+	str = 'Click the yellow boxes of the rows and columns to delete. <br>';
+	str += 'Then click the delete button. Gray rows and columns hold letters. <br>';
+	str += '<br><input type="button" value="Delete" title="Delete the selected rows and columns" onclick=do_delete()>';
+	str += '&nbsp&nbsp<input type="button" value="Cancel" title="Go back without changing the key table" onclick=restore_original()>';
+	document.getElementById('button_actions').innerHTML= str;
+	var lines = key_rows().map(function(row) { return('row_'+row); })
+		.concat(key_columns().map(function(column) { return('column_'+column); }));
+	restore_keyblock({ rows: key_rows(), columns: key_columns(), disabled: lines.filter(holds_letters) });
+	selected_lines = [];
+}
+
+function holds_letters(line) {
+	return(line_cells(line).some(function(cell) { return(play_key[cell] != '-'); }));
+}
+
+function selected_indexes(kind) {
+	return(selected_lines.filter(function(line) { return(line_kind(line) == kind); })
+		.map(function(line) { return(parseInt(line.split('_')[1])); }));
+}
+
+function do_delete() {
+	var rows = selected_indexes('row'), columns = selected_indexes('column');
+	if (selected_lines.length == 0) {
+		alert('Select at least one row or column first.');
+		return;
+	}
+	if (key_rows().length-rows.length < KEY_SQUARE_SIZE || key_columns().length-columns.length < KEY_SQUARE_SIZE) {
+		alert('The key table cannot have fewer than '+KEY_SQUARE_SIZE+' rows or '+KEY_SQUARE_SIZE+' columns.');
+		return;
+	}
+	var shifted = {};
+	key_cells().forEach(function(cell) {
+		var row = cell_row(cell), column = cell_column(cell);
+		if (rows.indexOf(row) >= 0 || columns.indexOf(column) >= 0) return;
+		row -= rows.filter(function(deleted) { return(deleted < row); }).length;
+		column -= columns.filter(function(deleted) { return(deleted < column); }).length;
+		shifted[cell_name(row, column)] = play_key[cell];
+	});
+	update_undo();
+	last_row -= rows.length;
+	last_column -= columns.length;
+	play_key = fit_key(shifted);
+	if (solving_flag) xlate();
+	redo_index = 0;
+	restore_original();
+}
+
 function table_size_string() {
 	return([first_row, last_row, first_column, last_column].join(','));
 }
@@ -1402,8 +1471,9 @@ function clear_disk(){
 </script>
 </HEAD>
 <BODY bgcolor="Silver">
-<INPUT type=button value="About" title="About this tool" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" >
-<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<INPUT type=button value="Guide" title="Open the guide to this tool in a new tab" style="position:absolute; top:8px; right:8px; width:60px;" onclick="window.open('playfair_guide.html', '_blank');" >
+<INPUT type=button value="About" title="About this tool" style="position:absolute; top:36px; right:8px; width:60px;" onclick="document.getElementById('about_box').style.display='block';" >
+<div id="about_box" style="display:none; position:absolute; top:68px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
 <b>BION's gadgets: Playfair Worksheet</b><br>
 Version 2.0 (THE BRUIN, December 2026)<br><br>
 <center><INPUT type=button value="Close" title="Close this window" onclick="document.getElementById('about_box').style.display='none';" ></center>
