@@ -93,6 +93,8 @@ Rotate columns right</a></li>
 About</a></li>
 <li><a href="#windows" id="toc-windows">Windows</a></li>
 </ul></li>
+<li><a href="#the-solving-cycle" id="toc-the-solving-cycle">The solving
+cycle</a></li>
 <li><a href="#worked-example" id="toc-worked-example">Worked example</a>
 <ul>
 <li><a href="#the-entire-con" id="toc-the-entire-con">The entire
@@ -443,6 +445,33 @@ every pair exactly the same way, so no ct/pt pair is ever broken.</p>
 <h2 id="windows">Windows</h2>
 <p>The Statistics, Combine digram forms and pair forms windows can be
 moved by dragging their title bars.</p>
+<h1 id="the-solving-cycle">The solving cycle</h1>
+<p>Most of a Playfair solve is one loop around three parts of the
+worksheet:</p>
+<p><img src="playfair_guide_graphics/playfair-guide.solving-cycle.svg"
+class="indent" alt="The solving cycle" /></p>
+<ul>
+<li><strong>Ciphertext area: where guesses start.</strong> Look for
+words in the partial plaintext and type them in. Watch the highlights:
+green confirms a guess, red flags a conflict. A red pair does not always
+mean a wrong guess. It may only mean the Key Table needs
+rearranging.</li>
+<li><strong>Combine digram forms: where guesses are tested.</strong>
+Click <strong>Refresh</strong> after typing new plaintext, then try each
+form of the new pair. A red message rules a form out; if only one form
+fits, you have learned something certain. Keep the window open while you
+work.</li>
+<li><strong>Key Table: where the answer is built.</strong> Copy the
+combined arrangement in. Leave a blank row or column wherever two
+letters are not proven to be neighbors. Swap, merge, insert, delete and
+rotate freely, since rotations never change the key. Every letter placed
+deciphers more pairs, which leads you back to the ciphertext area.</li>
+</ul>
+<div class="highlight">
+<p>Click <strong>Save work to disk</strong> before every guess. If the
+guess leads to a contradiction, <strong>Retrieve work from disk</strong>
+takes you straight back.</p>
+</div>
 <h1 id="worked-example">Worked example</h1>
 <p>Let&#x2019;s demonstrate an entire Playfair-solving session, showing every
 step performed and every feature used. We&#x2019;ll solve BION&#x2019;s Playfair con
