@@ -98,7 +98,7 @@ While you work out where letters go, you often know how letters sit relative to 
 
 In Playfair, rows and columns wrap around: the letter after the last in a row is the first in that row. The worksheet wraps a row or column when it is exactly 5 cells long, or when it holds 5 adjacent letters: a complete Playfair line, whose first and last letters are therefore neighbors. For example, a column reading s, t, o, n, a with empty rows below it deciphers NS as **oa**, since S follows A. Otherwise, in a wider table it is not yet known which letters lie past the edge, so a letter that would need to wrap is shown as **-**.
 
-To bring a wide table down to 5x5, move its empty rows or columns to the edge with **Rotate rows down** or **Rotate columns right**, then remove them with the **&minus;** buttons.
+To bring a wide table down to 5x5, delete its empty rows and columns with **Delete rows/columns**.
 
 ## Buttons
 
@@ -121,7 +121,7 @@ Empties the Key Table and returns it to 5x5. The ciphertext and typed plaintext 
 - placing or clearing a letter in the Key Table;
 - typing or clearing plaintext;
 - adding or removing rows and columns;
-- swapping rows with rows or columns with columns, merging, inserting and rotating;
+- swapping rows with rows or columns with columns, merging, inserting, deleting and rotating;
 - clearing the Key Table.
 
 Undo also restores the Key Table's size.
@@ -162,7 +162,7 @@ Each pair offers the forms **none**, **vertical**, **horizontal** and **diagonal
 
 The window can be resized by dragging its bottom-right corner; the list of positions grows with it.
 
-The next four sections cover the buttons in the frame labeled **Key Table**. All of them rearrange the Key Table.
+The next five sections cover the buttons in the frame labeled **Key Table**. All of them rearrange the Key Table.
 
 ### Swap rows or columns
 
@@ -184,6 +184,13 @@ The letters of row or column 1 move into the matching cells of row or column 2. 
 2. Click **Insert**, or **Cancel** to go back.
 
 An empty row is inserted below the chosen row, or an empty column to the right of the chosen column.
+
+### Delete rows/columns
+
+1. Click the yellow boxes of the rows and columns to delete. Rows and columns can be chosen together.
+2. Click **Delete**, or **Cancel** to go back.
+
+Only empty rows and columns can be deleted: those holding letters get gray boxes, which cannot be clicked. The Key Table never shrinks below 5x5.
 
 ### Rotate rows down and Rotate columns right
 

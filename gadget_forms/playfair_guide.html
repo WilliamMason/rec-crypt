@@ -84,6 +84,8 @@ id="toc-merge-rowcolumn-1-into-2">Merge row/column 1 into 2</a></li>
 <li><a href="#insert-row-below-and-insert-column-on-right"
 id="toc-insert-row-below-and-insert-column-on-right">Insert row below
 and Insert column on right</a></li>
+<li><a href="#delete-rowscolumns" id="toc-delete-rowscolumns">Delete
+rows/columns</a></li>
 <li><a href="#rotate-rows-down-and-rotate-columns-right"
 id="toc-rotate-rows-down-and-rotate-columns-right">Rotate rows down and
 Rotate columns right</a></li>
@@ -292,10 +294,8 @@ below it deciphers NS as <strong>oa</strong>, since S follows A.
 Otherwise, in a wider table it is not yet known which letters lie past
 the edge, so a letter that would need to wrap is shown as
 <strong>-</strong>.</p>
-<p>To bring a wide table down to 5x5, move its empty rows or columns to
-the edge with <strong>Rotate rows down</strong> or <strong>Rotate
-columns right</strong>, then remove them with the <strong>&#x2212;</strong>
-buttons.</p>
+<p>To bring a wide table down to 5x5, delete its empty rows and columns
+with <strong>Delete rows/columns</strong>.</p>
 <h1 id="buttons">Buttons</h1>
 <h2 id="start-over">Start over</h2>
 <p>Clears the Key Table and all typed plaintext, and returns to the
@@ -313,8 +313,8 @@ include:</p>
 <li>placing or clearing a letter in the Key Table;</li>
 <li>typing or clearing plaintext;</li>
 <li>adding or removing rows and columns;</li>
-<li>swapping rows with rows or columns with columns, merging, inserting
-and rotating;</li>
+<li>swapping rows with rows or columns with columns, merging, inserting,
+deleting and rotating;</li>
 <li>clearing the Key Table.</li>
 </ul>
 <p>Undo also restores the Key Table&#x2019;s size.</p>
@@ -383,7 +383,7 @@ the window was opened. Forms you chose are kept; pairs still on
 </ul>
 <p>The window can be resized by dragging its bottom-right corner; the
 list of positions grows with it.</p>
-<p>The next four sections cover the buttons in the frame labeled
+<p>The next five sections cover the buttons in the frame labeled
 <strong>Key Table</strong>. All of them rearrange the Key Table.</p>
 <h2 id="swap-rows-or-columns">Swap rows or columns</h2>
 <ol type="1">
@@ -412,6 +412,16 @@ back.</li>
 </ol>
 <p>An empty row is inserted below the chosen row, or an empty column to
 the right of the chosen column.</p>
+<h2 id="delete-rowscolumns">Delete rows/columns</h2>
+<ol type="1">
+<li>Click the yellow boxes of the rows and columns to delete. Rows and
+columns can be chosen together.</li>
+<li>Click <strong>Delete</strong>, or <strong>Cancel</strong> to go
+back.</li>
+</ol>
+<p>Only empty rows and columns can be deleted: those holding letters get
+gray boxes, which cannot be clicked. The Key Table never shrinks below
+5x5.</p>
 <h2 id="rotate-rows-down-and-rotate-columns-right">Rotate rows down and
 Rotate columns right</h2>
 <ul>
