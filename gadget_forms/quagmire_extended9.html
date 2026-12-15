@@ -9,6 +9,7 @@
 <!-- version 7 adds word list -->
 <!--- version 8 adds undo-redo --->
 <!--- version 9 adds get maximum chain option -->
+<!-- version 10, keyboard entry, auto-sizing cipher box, tooltips, safer saving. -->
 <HTML>
 <!-- written by BION -->
 <HEAD>
@@ -25,19 +26,21 @@ var symbols="abcdefghijklmnopqrstuvwxyz-?"
 var c_symbols="ABCDEFGHIJKLMNOPQRSTUVWXYZ-?"
 var digits="0123456789";
 var period_row = "1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-val_letter_selected=0;
+var letter_selected=0;
+var selected_plaintext_pos = -1;
+var selected_key_cell = '';
 var fire_fox=!document.all;
 var dobj, solving_flag =0;
 var asize = 10;
 var line_len = 90;
 var crib_entered=0;
 var pair_line_limit=28;
-var last_cell,numb_repeats;
+var numb_repeats;
 var period, data;
 var old_xlation;
 var pair_setup=0;
-var cpos;
 var q3_flag;
+var quag_type = 'other';
 
 //try associative array for key
 var quag_key = new Array();
@@ -94,7 +97,7 @@ function do_undo(){
 		quag_key[c_symbols.charAt(j)+period_row.charAt(i)] = undo_array[undo_index][ c_symbols.charAt(j)+period_row.charAt(i) ];
     for (i=0;i<26;i++)
         plain_key[i] = undo_array2[undo_index][i];
-    document.getElementById('redo_button').disabled = false;
+    update_redo_button();
     restore_original();
 
 }
@@ -109,7 +112,12 @@ function do_redo(){
 		quag_key[c_symbols.charAt(j)+period_row.charAt(i)] = redo_array[redo_index][ c_symbols.charAt(j)+period_row.charAt(i) ];
     for (i=0;i<26;i++)
         plain_key[i] = redo_array2[redo_index][i];
+    update_redo_button();
     restore_original();
+}
+
+function update_redo_button() {
+    document.getElementById('redo_button').disabled = (redo_index == 0);
 }
 
 function update_undo(){
@@ -120,9 +128,10 @@ function update_undo(){
 	for (i=0;i<=period;i++) for (j=0;j<26;j++) 
 		undo_array[undo_index][c_symbols.charAt(j)+period_row.charAt(i)] = quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ];
     for (i=0;i<26;i++)
-        undo_array2[undo_index][i] =plain_key[ i ];        
+        undo_array2[undo_index][i] =plain_key[ i ];
     undo_index++;
     redo_index = 0;
+    update_redo_button();
 
 }
 
@@ -208,27 +217,20 @@ function get_fitting_strings(s,len){ // get fitting strings of length len starti
 	// extend from previous fitting strings array if len >1
 	var pos,letter,cell,c,c1;
 	var temp_strings, numb_temp;
-	var i,j,n,str,trie_index;
-	var inv_plain = new Array(); 
-    var row,c2,k,index;
-	
+	var i,j,str,trie_index,pair;
+    var index;
+
 	pos = parseInt(s); // starting position in cipher
 	temp_save(); // get current key into temp_key array so you can restore key when needed
-    for (i=0;i<26;i++) inv_plain[plain_key[i]]=i; //note: plain_key only changes when you swap columns in the key
 	if (len == 1) { // at start, no strings stored yet
         get_inverse_key();
 		cell = code_array[pos]; // code symbol
 		letter = inv_key[cell]; // plaintext letter, or '-' if not filled in yet
 		if (letter == '-') { // all non used starting letters are possible
             index=0;
-            row = code_array[pos].charAt(1);
-            c1 = code_array[pos].charAt(0);
 			for (i=0;i<26;i++) { // neither key nor inverse key changed in this loop
-				c = alpha.charAt(i);// is this letter unused in current row?
-                n = inv_plain[symbols.indexOf(c)];
-                c2 = c_symbols.charAt(n)+row;
-                k = quag_key[c2];
-                if ( k != '-' && k != c1) 
+				c = alpha.charAt(i);
+                if (!plaintext_fits(cell, c))
                     continue; // letter already taken
                 fitting_strings[index++]=c;
             }
@@ -251,25 +253,17 @@ function get_fitting_strings(s,len){ // get fitting strings of length len starti
             reset_key();
 			for (j=0;j<len-1;j++){ // add letters from current fitting string to quag_key array
 				c = str.charAt(j);
-                row = code_array[pos+j].charAt(1);
-                c1 = code_array[pos+j].charAt(0);
-                n = inv_plain[symbols.indexOf(c)];
-                c2 = c_symbols.charAt(n)+row;
-				quag_key[c2]=c1;
+                pair = code_array[pos+j];
+				quag_key[pair_cell(pair, c)] = pair_entry(pair, c);
 			}
-            get_inverse_key();            
+            get_inverse_key();
 			cell = code_array[pos+len-1]; // last code symbol
 			letter = inv_key[cell]; // plaintext letter, or '-' if not filled in yet
-            row = cell.charAt(1);
-            c1 = cell.charAt(0);
 			if ( letter == '-') { // not decoded yet;
 				for (j=0;j<26;j++){
 					if (trie[trie_index][j] != EMPTY) {// this is a possibility, check j for consistency
-                        c = alpha.charAt(j);// is this letter unused in current row?
-                        n = inv_plain[symbols.indexOf(c)];
-                        c2 = c_symbols.charAt(n)+row;
-                        k = quag_key[c2];
-                        if ( k != '-' && k != c1) 
+                        c = alpha.charAt(j);
+                        if (!plaintext_fits(cell, c))
                             continue; // letter already taken
 						temp_strings[numb_temp++] = str+c;
                     }
@@ -293,22 +287,17 @@ function get_fitting_strings(s,len){ // get fitting strings of length len starti
 function show_choice(s){
 	var newword,str,pos,insert_pos;
 	var i,j;
-    var row,c,c1,c2,n;
-	var inv_plain = [];
-    
+    var c,pair;
+
 	insert_pos = parseInt(s);
-	pos = document.getElementById('wordlist')	
+	pos = document.getElementById('wordlist')
 	newword = pos.options[pos.selectedIndex].text
-    for (i=0;i<26;i++) inv_plain[plain_key[i]]=i; //note: plain_key only changes when you swap columns in the key    
 	//str = "Choice is "+newword+"  at position "+insert_pos;
 	//alert(str);
     for (j=0;j<newword.length;j++) {
 		c = newword.charAt(j);
-        row = code_array[insert_pos+j].charAt(1);
-        c1 = code_array[insert_pos+j].charAt(0);
-        n = inv_plain[symbols.indexOf(c)];
-        c2 = c_symbols.charAt(n)+row;
-		quag_key[c2]=c1;
+        pair = code_array[insert_pos+j];
+		quag_key[pair_cell(pair, c)] = pair_entry(pair, c);
 	}
     // check that new word is consistent using double chaining
     if ( !extend()) {
@@ -683,11 +672,6 @@ function extend(){
 		rect_flag = true;
 	else
 		rect_flag = false;
-	if (document.ciphertext.q3.checked)
-		q3_flag = true;
-	else
-		q3_flag = false;
-		
 	if (q3_flag) // add fixed row at bottom
 		for (j=0;j<26;j++){
 			quag_key[ c_symbols.charAt(j)+period_row.charAt(period) ] = c_symbols.charAt(plain_key[j]);
@@ -761,15 +745,73 @@ function reset_key() {
 }
 
 function get_inverse_key() {
+	var i,j,v;
 	period = parseInt(document.ciphertext.period_entry.value);	
 	for (i=0;i<period;i++) for (j=0;j<26;j++) {
 		inv_key[ c_symbols.charAt(j)+period_row.charAt(i) ] = '-';
 	}
 	for (i=0;i<period;i++) for (j=0;j<26;j++) {
-		if (quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ]!= '-')
-		  inv_key[quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ]+period_row.charAt(i) ] 
-		  	= symbols.charAt( plain_key[j] );
+		v = quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ];
+		if (v == '-')
+			continue;
+		if (quag_type == '1')
+			inv_key[c_symbols.charAt(plain_key[j])+period_row.charAt(i)] = v.toLowerCase();
+		else
+			inv_key[v+period_row.charAt(i)] = symbols.charAt( plain_key[j] );
 	}
+}
+
+function set_quag_type(type) {
+	quag_type = type;
+	q3_flag = (type == '3');
+}
+
+function key_has_letters() {
+	for (var i=0;i<period;i++) for (var j=0;j<26;j++)
+		if (quag_key[c_symbols.charAt(j)+period_row.charAt(i)] != '-')
+			return(true);
+	return(false);
+}
+
+// Quag 1 tables are transposed, so a key table built for another type means nothing in Quag 1, and vice versa
+function change_quag_type(radio) {
+	var transposed = (quag_type == '1') != (radio.value == '1');
+	if (transposed && key_has_letters() && !confirm('Switching to or from Quag 1 clears the key table. Continue?')) {
+		document.ciphertext.quag_type.value = quag_type;
+		return;
+	}
+	set_quag_type(radio.value);
+	if (!transposed)
+		return;
+	if (pair_setup)
+		start_over();
+	else
+		keyblock_setup();
+}
+
+function key_column(letter) {
+	return(c_symbols.charAt(plain_key.indexOf(symbols.indexOf(letter.toLowerCase()))));
+}
+
+// the key table cell a cipher pair's plaintext letter fills, and the letter written there
+function pair_cell(pair, plaintext_letter) {
+	return(key_column(quag_type == '1' ? pair.charAt(0) : plaintext_letter)+pair.charAt(1));
+}
+
+function pair_entry(pair, plaintext_letter) {
+	return(quag_type == '1' ? plaintext_letter.toUpperCase() : pair.charAt(0));
+}
+
+function row_holds(letter, row) {
+	for (var i=0;i<26;i++)
+		if (quag_key[c_symbols.charAt(i)+row] == letter)
+			return(true);
+	return(false);
+}
+
+function plaintext_fits(pair, plaintext_letter) {
+	var cell = pair_cell(pair, plaintext_letter), entry = pair_entry(pair, plaintext_letter);
+	return(quag_key[cell] == entry || (quag_key[cell] == '-' && !row_holds(entry, pair.charAt(1))));
 }
 
 
@@ -777,9 +819,17 @@ function input_ok() {
 	var s='Ciphertext: (Type or paste cipher into this box, then enter the period and press the ENTER key)<BR>';
 	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>';
 	
-	document.getElementById('outputblock').innerHTML=s;	
-    undo_index = redo_index = 0;    	
+	document.getElementById('outputblock').innerHTML=s;
+	selected_plaintext_pos = -1;
+    undo_index = redo_index = 0;
 }
+
+function fit_cipher_box() {
+	var box = document.getElementById('cipher_place');
+	box.style.height = 'auto';
+	box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight)+'px'; // textarea height includes its border
+}
+document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
 
 
 function setup_code_pairs() {
@@ -789,6 +839,11 @@ function setup_code_pairs() {
 		return;
 	}
 	data = data.toUpperCase();
+	split_code_pairs();
+}
+
+function split_code_pairs() {
+	var state,i,j,c;
 	state=0;
 	code = '';
 	for (i=0;i<data.length;i++) {
@@ -805,7 +860,6 @@ function setup_code_pairs() {
 	for (i = 0;i<code_array.length-1;i++)
 		old_xlation[i]= '-';
 	pair_setup = 1;
-	document.body.style.cursor = 'crosshair';
 	// get ciphertext frequencies	
 	for (i=0;i<26;i++) for (j=0;j<period;j++) 
 		freq[ c_symbols.charAt(i)+period_row.charAt(j) ] = 0;
@@ -814,8 +868,18 @@ function setup_code_pairs() {
     undo_index = redo_index = 0;            
 }	
 
+// the box is made once per cipher so a width the user dragged it to survives redraws
+function cipher_box() {
+	var box = document.getElementById('cipher_box');
+	if (!box) {
+		document.getElementById('outputblock').innerHTML = '<div id="cipher_box" data-tip="Drag the bottom right corner to fit more pairs on a line" style="width:'+(3*pair_line_limit)+'ch; min-width:3ch; padding:10px; background:white; resize:horizontal; overflow:hidden;"></div>';
+		box = document.getElementById('cipher_box');
+	}
+	return(box);
+}
+
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_pairs;
+	var str,pos,numb_pairs,ce,c;
 	if (pair_setup ==0) {
 		setup_code_pairs();
 	}
@@ -825,147 +889,155 @@ function xlate() {
 	//s += "inv key at D1 is "+inv_key['D1'];
 	//document.debug.output_area.value= s; 		
 	str='';
-	//str='<style="font-family:monospace; font-size:15px;">';
-	limit=pair_line_limit;
 	numb_pairs=code_array.length-1;//final entry not a code pair
-	if (numb_pairs<limit)
-		limit = numb_pairs;
-	pos=0;
-	cnt=0;
-	pl='';
-	while (pos<numb_pairs ) {
-		ce=code_array[pos];		
-		str += ce+' '
+	for (pos=0;pos<numb_pairs;pos++) {
+		ce=code_array[pos];
 		c = inv_key[ce];
-		if ( old_xlation[pos] != c){
-			old_xlation[pos]=c;	
-			pl = pl+'<font color="red"><span class = "plain'+pos+'">'+c+'&nbsp;&nbsp;</span></font>';					
-		}
-		else
-			pl = pl+'<span class = "plain'+pos+'">'+c+'&nbsp;&nbsp;</span>';
-		//pl = pl+c+'&nbsp;&nbsp;';
-		pos++;
-		cnt++;
-		if (cnt>=limit) {
-			//str=str+'\n'+pl+'\n';
-			str = str+'<br><font color="blue">'+pl+'</font><br>'
-			pl='';
-			cnt=0;
-			if (pos+pair_line_limit>numb_pairs)
-				limit = numb_pairs-pos;;
-		}
+		str += '<span style="display:inline-block; width:3ch; vertical-align:top; margin-bottom:0.8em;">';
+		str += '<span data-tip="Position '+(pos+1)+'">'+ce+'</span><br>';
+		str += '<span id="pt'+pos+'" class = "plain'+pos+'" style="color:'+(old_xlation[pos] != c ? 'red' : 'blue')+'">'+c+'</span></span>';
+		old_xlation[pos]=c;
 	}
-	//document.ciphertext.cipher_place.value=str;
-	document.getElementById('outputblock').innerHTML=str;
+	cipher_box().innerHTML=str;
+	selected_plaintext_pos = -1;
 	restore_keyblock(0);
 }
 	
 
+// yellow is already a frequency colour in the key table
+var SELECTION_COLOR = '#80d0ff';
+var selected_key_box_background = '';
+
+// The key cell is highlighted on its bordered box, which is the span around the cell's text
+function key_cell_box(cell) {
+	return(document.getElementById(cell+'keymatrix').parentElement);
+}
+
+function clear_selection() {
+	if (selected_plaintext_pos != -1)
+		document.getElementById('pt'+selected_plaintext_pos).style.background = '';
+	if (selected_key_cell != '')
+		key_cell_box(selected_key_cell).style.background = selected_key_box_background;
+	selected_plaintext_pos = -1;
+	selected_key_cell = '';
+}
+
+// a focused button or text box would otherwise take the letter typed for the selection
+function release_focus() {
+	if (document.activeElement) document.activeElement.blur();
+}
+
+function select_plaintext(pos) {
+	clear_selection();
+	release_focus();
+	selected_plaintext_pos = pos;
+	document.getElementById('pt'+pos).style.background = SELECTION_COLOR;
+}
+
+function select_key_cell(cell) {
+	clear_selection();
+	release_focus();
+	selected_key_cell = cell;
+	selected_key_box_background = key_cell_box(cell).style.background;
+	key_cell_box(cell).style.background = SELECTION_COLOR;
+}
+
+function remove_from_row(cipher_letter, row) {
+	for (var i=0;i<26;i++)
+		if (quag_key[c_symbols.charAt(i)+row] == cipher_letter)
+			quag_key[c_symbols.charAt(i)+row] = '-';
+}
+
+function place_key_letter(cell, cipher_letter) {
+	if (cipher_letter != '-')
+		remove_from_row(cipher_letter, cell.charAt(1));
+	quag_key[cell] = cipher_letter;
+}
+
+// Quag 1: the plaintext letter goes under the column headed by the cipher letter.
+// Other types: the cipher letter goes under the column headed by the plaintext letter.
+function place_plaintext_letter(pos, plaintext_letter) {
+	var pair = code_array[pos], row = pair.charAt(1);
+	if (quag_type == '1') {
+		place_key_letter(key_column(pair.charAt(0))+row, plaintext_letter.toUpperCase());
+		return;
+	}
+	remove_from_row(pair.charAt(0), row);
+	if (plaintext_letter != '-')
+		quag_key[pair_cell(pair, plaintext_letter)] = pair.charAt(0);
+}
+
+function type_letter(e) {
+	var letter, cell, pos;
+	if ((selected_plaintext_pos == -1 && selected_key_cell == '') || e.ctrlKey || e.altKey || e.metaKey
+			|| e.target.tagName == 'TEXTAREA' || e.target.tagName == 'INPUT')
+		return;
+	if (e.key == 'Escape') {
+		clear_selection();
+		return false;
+	}
+	letter = (e.key == 'Delete' || e.key == 'Backspace' || e.key == ' ') ? '-' : e.key.toLowerCase();
+	if (letter.length != 1 || symbols.indexOf(letter) == -1)
+		return;
+	cell = selected_key_cell;
+	pos = selected_plaintext_pos;
+	if (letter == '?') {
+		if (pos == -1) // query doesn't apply to key table
+			return false;
+		clear_selection();
+		get_fitting_words(pos);
+		return false;
+	}
+	clear_selection();
+	keep_key_flag = 0;
+	update_undo();
+	if (cell != '') {
+		place_key_letter(cell, letter.toUpperCase());
+		restore_original();
+	}
+	else
+		type_plaintext_letter(pos, letter, e.key);
+	return false;
+}
+
+// the selection moves along the plaintext so a crib can be typed in one go
+function type_plaintext_letter(pos, letter, key) {
+	var next = pos+1;
+	if (key == 'Backspace')
+		pos = next = Math.max(pos-1, 0);
+	else if (key == 'Delete')
+		next = pos;
+	place_plaintext_letter(pos, letter);
+	restore_original();
+	if (next < code_array.length-1) select_plaintext(next);
+}
+document.onkeydown = type_letter;
+
 function selectmouse(e)
 {
   var fobj       = fire_fox ? e.target : event.srcElement;
-  if (fobj.className.slice(1)=="key") {
-    dobj = fobj;
-	cpos = c_symbols.indexOf(dobj.className.charAt(0));  
+  if (fobj.className=="?key") {
+	clear_selection();
 	letter_selected=1;
-	//reset key
-	letterblock_setup();
-	c=dobj.className.charAt(0);	
-	s= '<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:red">'+c+'</span>';
-	document.getElementById(dobj.id).innerHTML= s;
-	//next 2 lines for debugging
-	//s = "you clicked on "+c;
-	//document.debug.output_area.value= s; 	
-    return false;
-  }
-  else if (fobj.className.slice(2)=="keyblock" && letter_selected) {
-	  keep_key_flag = 0;
-	  dobj = fobj;
-	  letter=c_symbols.charAt(cpos);
-	  if ( letter == '?') // query doesn't apply to key table, should click on plaintext for query
-	  	return
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-	  cell=dobj.className.slice(0,2);
-	  row = dobj.className.charAt(1);
-	  //update key array
-      update_undo();
-      document.getElementById('redo_button').disabled = true;          
-	  if (letter != '-') {
-	  	// if letter appears someplace else in row remove it
-	  	for (i=0;i<26;i++){
-		  	c = c_symbols.charAt(i)+row;
-		  	if (c== cell) continue;
-		  	if (quag_key[c] == letter){
-			  	s= '<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-	  			s=s+'-'+'</span>';
-	  			document.getElementById(c+'keymatrix').innerHTML= s;
-	  			quag_key[c]='-';			  	
-  			}
-		}
-	  }
-	  quag_key[ cell] = letter;	  
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  //xlate();
-	  restore_original(); // dump green boxes
-      //next 3 lines for debugging
-	  //s = "you put it in row "+row+"\n";
-	  //s = s+quag_key;
-	  //document.debug.output_area.value= s; 	
-      return false;	  
+	fobj.style.color = 'red';
+	return false;
   }
   else if (fobj.className.slice(0,5)=="plain" && letter_selected) {
-	  keep_key_flag = 0;
-	  dobj = fobj;
-	  x = fobj.className.slice(5);
-	  p_letter=c_symbols.charAt(cpos);
-	  if ( p_letter == '?'){ // query, find fitting words 
-	  	get_fitting_words(x);
-	  	//reset letter block
-	  	letterblock_setup();
-	  	return;
-      }
-	  cell = code_array[ parseInt(x)];
-	  row = cell.charAt(1);
-	  letter = cell.charAt(0);
-      update_undo();
-      document.getElementById('redo_button').disabled = true;          
-      
-      //next 3 lines for debugging
-	  //s = "using letter "+p_letter+" You clicked on pos "+x+" , which is below the codepair\n";
-	  //s = s+code_array[ parseInt(x)];
-	  //document.debug.output_area.value= s; 	
-	  letter_selected=0;	
-	  //remove any previous copy of the cipher letter in this row
-      for (i=0;i<26;i++){
-		  	c = c_symbols.charAt(i)+row;
-		  	if (quag_key[c] == letter){
-			  	s= '<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-	  			s=s+'-'+'</span>';
-	  			document.getElementById(c+'keymatrix').innerHTML= s;
-	  			quag_key[c]='-';	
-  	         }
-      }
-	  if ( p_letter != '-') {// find column with this plaintext letter and insert cipher letter there	  
-	  	for (n=0;n<26;n++) 
-	  		if (plain_key[n] == cpos) break;
-		cell = c_symbols.charAt(n)+row;
-	    quag_key[ cell] = letter;
-	    s= '<span width="75" height = "75" id ="'+cell+'keymatrix" class="'+cell+'keyblock" style="color:blue">';
-	    s=s+letter+'</span>';
-	    document.getElementById(cell+'keymatrix').innerHTML= s;      
-      }
-	  //reset letter block
+	  letter_selected=0;
 	  letterblock_setup();
-	  last_cell=cell;
-	  //xlate();
-	  restore_original();
-      return false;	  
-	}    
+	  get_fitting_words(fobj.className.slice(5));
+	  return false;
+  }
+  else if (fobj.className.slice(0,5)=="plain") {
+	  select_plaintext(parseInt(fobj.className.slice(5)));
+	  return false;
+  }
+  else if (fobj.className.slice(2)=="keyblock") {
+	  letter_selected=0;
+	  letterblock_setup();
+	  select_key_cell(fobj.className.slice(0,2));
+	  return false;
+  }
   else if (fobj.className.slice(1)=="keycolumn") {	  
 	  dobj = fobj;
 	  cell=dobj.className.slice(0,1);
@@ -991,40 +1063,40 @@ function selectmouse(e)
 document.onmousedown=selectmouse;
 
 function letterblock_setup() {
-	var s,i,c;
-	
-	s=''
+	document.getElementById('letterblock').innerHTML = '<span class="?key" data-tip="Click, then click a plaintext letter to list the words that fit there" style="color:blue; cursor:pointer; border: 2px solid black; background:white; padding:0 6px;">?</span>';
+}
 
-	for (i=0;i<symbols.length;i++) {
-		c = c_symbols.charAt(i);
+var KEY_GUTTER = '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
 
-		s = s+'<span width="75" height="75" style="border: 2px solid white;background: white;"  >';
-		s=s+'&nbsp<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:blue">';
-		s=s+c+'</span> </span>';
-	}	
-	s=s+'<br>';	
-	document.getElementById('letterblock').innerHTML=s;	
-	last_cell='';
+// Quag 1 has the cipher alphabet across the top and plaintext letters in the cells; the other types the reverse
+function key_row_gutter(row) {
+	return(row == Math.floor((period-1)/2) ? (quag_type == '1' ? 'PLAIN&nbsp;&nbsp;' : 'CIPHER&nbsp;') : KEY_GUTTER);
+}
 
+function key_header_letter(column) {
+	return(quag_type == '1' ? c_symbols.charAt(plain_key[column]) : symbols.charAt(plain_key[column]));
+}
+
+function key_header() {
+	var s,i;
+	s = KEY_GUTTER+'&nbsp'+'&nbsp'+'<span style="display:inline-block; text-align:center; white-space:nowrap;">'+(quag_type == '1' ? 'CIPHER' : 'PLAIN')+'<br>';
+	for (i=0;i<26;i++) {
+			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
+			s=s+'&nbsp<span width="75" height = "75" >';
+			s=s+key_header_letter(i)+'</span> </span>';
+	}
+	return(s+'</span><br>');
 }
 
 function keyblock_setup() {
 	var s,i,c;
 
-	period = parseInt(document.ciphertext.period_entry.value);	
-    s='';
-	s = s+'&nbsp'+'&nbsp';
-	//letters across the top
-	for (i=0;i<26;i++) {
-			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-			s=s+'&nbsp<span width="75" height = "75" >';
-			s=s+symbols.charAt( plain_key[i] )+'</span> </span>';
-	}		
-	s=s+'<br>';
+	period = parseInt(document.ciphertext.period_entry.value);
+	s = key_header();
 	for (i=0;i<period;i++) {
 		cr = period_row.charAt(i);
 		//digit on the side
-		s = s+cr+'&nbsp';
+		s = s+key_row_gutter(i)+cr+'&nbsp';
 		//row of cells
 		for (j=0;j<26;j++) {
 			cc=c_symbols.charAt(j);
@@ -1037,32 +1109,26 @@ function keyblock_setup() {
 	}	
 	s=s+'<br>';	
 	document.getElementById('keyblock').innerHTML=s;	
-
+	selected_key_cell = '';
 }
 
 function restore_keyblock(flag) { // if flag ==1 include green selection boxes
 	var s,i,c,co,v,j,c2;
 
 	period = parseInt(document.ciphertext.period_entry.value);	
-	s='';
-	s = s+'&nbsp'+'&nbsp';
-	//letters across the top
-	for (i=0;i<26;i++) {
-			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-			s=s+'&nbsp<span width="75" height = "75" >';
-			s=s+symbols.charAt( plain_key[i] )+'</span> </span>';
-	}		
-	s=s+'<br>';
+	s = key_header();
 	for (i=0;i<period;i++) {
 		cr = period_row.charAt(i);
 		//digit on the side
-		s = s+cr+'&nbsp';
+		s = s+key_row_gutter(i)+cr+'&nbsp';
 		//row of cells
 		for (j=0;j<26;j++) {
 			cc=c_symbols.charAt(j);
 			c = cc+cr;
 			v = quag_key[c];
-			c2 = v+cr;	
+			c2 = (quag_type == '1' ? key_header_letter(j) : v)+cr;
+			if (quag_type == '1')
+				v = v.toLowerCase();
 			if (freq[ c2 ]>=4)
 				co = 'white';
 			else if (freq[ c2 ]==3)
@@ -1081,7 +1147,7 @@ function restore_keyblock(flag) { // if flag ==1 include green selection boxes
 		s=s+'&nbsp <br>';	
 	}	
 	if (flag) {//put in green column boxes
-		s = s+'&nbsp'+'&nbsp';
+		s = s+KEY_GUTTER+'&nbsp'+'&nbsp';
 		// green selection boxes
 		for (i=0;i<26;i++) {
 				c = c_symbols.charAt(i);
@@ -1095,7 +1161,7 @@ function restore_keyblock(flag) { // if flag ==1 include green selection boxes
 	
 	s=s+'<br>';	
 	document.getElementById('keyblock').innerHTML=s;
-
+	selected_key_cell = '';
 }
 
 
@@ -1135,15 +1201,12 @@ function checkEnter(e){ //e is event object passed from function invocation by e
 
 
 function start_over() {
-	if (pair_setup==0) {
-		code = document.ciphertext.cipher_place.value;
-	}
 	keep_key_flag = 0;
 	reset_key();
 	letterblock_setup()
 	keyblock_setup()
-//	input_ok();
-	document.ciphertext.cipher_place.value=code;
+	if (pair_setup==1)
+		split_code_pairs();
 	xlate();
     undo_index = redo_index = 0;  
     document.getElementById('redo_button').disabled = true;    
@@ -1167,53 +1230,22 @@ function redo() {
 	}	
 }	
 
+// on success the crib is in the key table; the callers redraw it
 function ck_crib_pos() {
-	var c,pr,k,r,c1,c2,i,n;
-	var inv_plain = new Array();
-	
-	//also set up quag_key and keyblock
-	//for speed, check consistency first
-	for (i=0;i<26;i++) inv_plain[plain_key[i]]=i;
+	var c,pair,i;
+
 	reset_key();
-	get_inverse_key();
 	for (i=0;i<cribtext.length;i++) {
 		c = cribtext.charAt(i);
-		pr =code_array[crib_pos+i];
-		k = inv_key[pr];
-		if ( k != '-' && k != c) {
-			/* for speed,only reset at end, if not found!
-			reset_key();
-			keyblock_setup();	
-			*/
+		if (alpha.indexOf(c) == -1) // '-' or '?' in a crib matches any letter
+			continue;
+		pair = code_array[crib_pos+i];
+		if (!plaintext_fits(pair, c))
 			return(0);
-		}
-		inv_key[code_array[crib_pos+i]]=c;
-		r = code_array[crib_pos+i].charAt(1);
-		c1 = code_array[crib_pos+i].charAt(0);
-		//c2 = c.toUpperCase() + r;
-		n = inv_plain[symbols.indexOf(c)];
-		c2 = c_symbols.charAt(n)+r;
-		k = quag_key[c2];
-		if ( k != '-' && k != c1) {
-			return(0);
-		}		
-		quag_key[c2] = c1;
+		quag_key[pair_cell(pair, c)] = pair_entry(pair, c);
 	}
-	//it's consistent, update keyblock and screen
-	keyblock_setup();
-	for (i=0;i<cribtext.length;i++) {
-		c = cribtext.charAt(i);
-		c = c.toUpperCase();
-		pr =code_array[crib_pos+i];
-		c1 = pr.charAt(0);
-		r = pr.charAt(1);
-		pr = c+r;
-        s= '<span width="75" height = "75" id ="'+pr+'keymatrix" class="'+pr+'keyblock" style="color:blue">';
-	    s=s+c1+'</span>';
-	    document.getElementById(pr+'keymatrix').innerHTML= s;
-	}
-	return(1); //OK at crib_pos!
-}	
+	return(1);
+}
 
 
 function drag_right() {
@@ -1343,7 +1375,7 @@ function screen_check() {
 function show_swap() {
 	var str;
 	
-	str = '<INPUT onclick=setup_swap(); type=button value="change column order in key table" >';
+	str = '<INPUT onclick=setup_swap(); type=button value="change column order in key table" data-tip="Show green boxes under the key table for choosing columns to swap or move" >';
 	document.getElementById('swapblock').innerHTML= str;	
 }
 
@@ -1402,11 +1434,11 @@ function restore_original(){
 function setup_swap() {
 	str='Select 1 or 2 columns by clicking their green boxes. ';
 	str += 'Then click desired action: ';
-	str += '<input type="button" value="Swap" onclick=do_swap()>';		
-	str += '<input type="button" value="<- column(s) left" onclick=shift_key_columns_left()>';		
-	str += '<input type="button" value="column(s) right ->" onclick=shift_key_columns_right()>';			
-	str += '<input type="button" value="clear Xs" onclick=restore_keyblock(1)>';				
-	str += '&nbsp&nbsp<input type="button" value="Close" onclick=restore_original()>';	
+	str += '<input type="button" value="Swap" onclick=do_swap() data-tip="Swap the two chosen columns, with their plaintext letters">';		
+	str += '<input type="button" value="<- column(s) left" onclick=shift_key_columns_left() data-tip="Move the chosen column, or the columns from the first chosen to the second, one place left">';		
+	str += '<input type="button" value="column(s) right ->" onclick=shift_key_columns_right() data-tip="Move the chosen column, or the columns from the first chosen to the second, one place right">';			
+	str += '<input type="button" value="clear Xs" onclick=restore_keyblock(1) data-tip="Unchoose all columns">';				
+	str += '&nbsp&nbsp<input type="button" value="Close" onclick=restore_original() data-tip="Hide the green boxes and these buttons">';	
 	document.getElementById('swapblock').innerHTML= str;
 	restore_keyblock(1);	
 }
@@ -1542,47 +1574,82 @@ function shift_key_columns_right(){
 
 }
 
-function save_to_disk(){
-	var i,j, str;
-	
-	period = parseInt(document.ciphertext.period_entry.value);			
-	if (typeof(localStorage) == 'undefined' ) {
-		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
-	} 
-	else {
-		try {
-			localStorage.setItem("quagmire.cipher", data); //saves to the database, “key”, “value”
-			localStorage.setItem("quagmire.period", period);
-		} catch (e) {
-			if (e == QUOTA_EXCEEDED_ERR) {
-			alert('Quota exceeded!'); //data wasn’t successfully saved due to quota exceed so throw an error
-			}
-		}
-	}
-	str = '';
-	for (i=0;i<=period;i++) for (j=0;j<26;j++) {
+function key_string() {
+	var i,j,str = '';
+	for (i=0;i<=period;i++) for (j=0;j<26;j++)
 		str += quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ];
-	}
-	localStorage.setItem("quagmire.key", str);
-	str = '';
+	return(str);
+}
+
+function plain_key_string() {
+	var i,str = '';
 	for (i=0;i<26;i++) {
 		str += plain_key[i];
 		if (plain_key[i]<10)
 			str += ' ';
 	}
-	localStorage.setItem("quagmire.plain.key", str);		
-	alert("Work saved on disk");
+	return(str);
+}
 
+function is_key_string(str, saved_period) {
+	return(str != null && new RegExp('^[A-Z-]{'+26*(saved_period+1)+'}$').test(str));
+}
+
+function is_plain_key_string(str) {
+	var i,columns = [];
+	if (str == null || str.length != 52) return(false);
+	for (i=0;i<26;i++)
+		columns.push(parseInt(str.slice(2*i,2*i+2)));
+	return(columns.slice().sort(function(a,b) { return(a-b); }).every(function(n,i) { return(n == i); }));
+}
+
+function save_to_disk(){
+	if (typeof(localStorage) == 'undefined' ) {
+		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
+		return;
+	}
+	if (pair_setup == 0) {
+		alert('No cipher to save. Enter a cipher and its period first.');
+		return;
+	}
+	try {
+		localStorage.setItem("quagmire.cipher", data);
+		localStorage.setItem("quagmire.period", period);
+		localStorage.setItem("quagmire.key", key_string());
+		localStorage.setItem("quagmire.plain.key", plain_key_string());
+		localStorage.setItem("quagmire.type", quag_type);
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
+	}
+	alert("Work saved on disk");
 }
 
 function get_from_disk(){
-	var s,i,j,k;
+	var s,i,j,k,saved_period,key,saved_plain_key,saved_type;
 
-	data = localStorage.getItem("quagmire.cipher");
-	if (data == undefined){
+	try {
+		data = localStorage.getItem("quagmire.cipher");
+		saved_period = parseInt(localStorage.getItem("quagmire.period"));
+		key = localStorage.getItem("quagmire.key");
+		saved_plain_key = localStorage.getItem("quagmire.plain.key");
+		saved_type = localStorage.getItem("quagmire.type");
+	} catch (e) {
+		alert('Work not retrieved: '+e.message);
+		return;
+	}
+	// older versions could save the literal string "undefined" before any cipher was entered
+	if (data == null || data == 'undefined'){
 		alert("No cipher stored");
 		return
 	}
+	if (!(saved_period >= 1 && saved_period <= period_row.length)) {
+		alert('The saved period is missing or damaged. Work not retrieved.');
+		return;
+	}
+	// saves made before Quag 1 support have no type, and their key tables are laid out like Quag (other)
+	set_quag_type(saved_type == '1' || saved_type == '3' ? saved_type : 'other');
+	document.ciphertext.quag_type.value = quag_type;
 	keep_key_flag = 0;
 	show_swap();
 	reset_key();
@@ -1590,31 +1657,39 @@ function get_from_disk(){
 	keyblock_setup()
 	input_ok();
 	document.ciphertext.cipher_place.value=data;
+	fit_cipher_box();
 	solving_flag=0;
 	crib_entered=0;
 	pair_setup=0;
-	period = parseInt(localStorage.getItem("quagmire.period"));
-	s = '<br>Period: <input type = text name=period_entry value =' +period+' size = 3 onKeyPress="checkEnter(event)">'
-	document.getElementById('periodblock').innerHTML=s;			
+	s = '<br>Period: <input type = text name=period_entry value =' +saved_period+' size = 3 onKeyPress="checkEnter(event)">'
+	document.getElementById('periodblock').innerHTML=s;
 	start_over();
 	xlate();
-	s = localStorage.getItem("quagmire.key");
+	if (!is_key_string(key, period) || !is_plain_key_string(saved_plain_key)) {
+		alert('The saved key table is missing or damaged. The cipher was loaded with a blank key table.');
+		return;
+	}
 	k=0;
 	for (i=0;i<=period;i++) for (j=0;j<26;j++) {
-		quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ] = s.charAt(k);
+		quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ] = key.charAt(k);
 		k++;
 	}
-	s = localStorage.getItem("quagmire.plain.key");	
 	for (i=0;i<26;i++)
-		plain_key[i] = parseInt(s.slice(2*i,2*i+2));
+		plain_key[i] = parseInt(saved_plain_key.slice(2*i,2*i+2));
 	restore_original();
 }
 
 function clear_disk(){
-	localStorage.removeItem("quagmire.cipher");
-	localStorage.removeItem("quagmire.period");
-	localStorage.removeItem("quagmire.key");	
-	localStorage.removeItem("quagmire.plain.key");		
+	try {
+		localStorage.removeItem("quagmire.cipher");
+		localStorage.removeItem("quagmire.period");
+		localStorage.removeItem("quagmire.key");	
+		localStorage.removeItem("quagmire.plain.key");
+		localStorage.removeItem("quagmire.type");
+	} catch (e) {
+		alert('Work not cleared: '+e.message);
+		return;
+	}
 	alert("work cleared from disk");
 }
 
@@ -1699,6 +1774,8 @@ function do_max_chain(){
         }
         //s += " (added missing letter "+ max_ch[25]+ " at end)<br>";
     }
+    if (quag_type == '1') // Quag 1 chains are made of plaintext letters
+        max_ch = max_ch.map(function(letter) { return(letter.toLowerCase()); });
     for (n=0;n<max_len;n++)
         s += max_ch[n];
     if (max_len == 26){
@@ -1749,6 +1826,32 @@ function decimate_chain(chain){
     return(s);
 }
 
+var tooltip_timer;
+
+// a delay keeps tooltips from flashing up as the cursor passes over the buttons
+function schedule_tooltip(e) {
+	var button = e.target;
+	var tip = button.getAttribute('data-tip');
+	hide_tooltip();
+	if (!tip) return;
+	tooltip_timer = setTimeout(function() {
+		var tooltip = document.getElementById('tooltip');
+		var box = button.getBoundingClientRect();
+		tooltip.textContent = tip;
+		tooltip.style.left = (box.left + window.scrollX) + 'px';
+		tooltip.style.top = (box.bottom + window.scrollY + 6) + 'px';
+		tooltip.style.visibility = 'visible';
+	}, 800);
+}
+
+function hide_tooltip() {
+	clearTimeout(tooltip_timer);
+	document.getElementById('tooltip').style.visibility = 'hidden';
+}
+
+document.addEventListener('mouseover', schedule_tooltip);
+document.addEventListener('mousedown', hide_tooltip);
+
 </script>
 <style>
 /* message display box */
@@ -1775,11 +1878,17 @@ select {width:150px; font-family:monospace;}
 
 </HEAD>
 <BODY bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" data-tip="Show the name and version of this worksheet" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Quagmire Worksheet with Extensions</b><br>
+Version 10.0 (THE BRUIN, December 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><span style="font-weight:bold;">Quagmire Worksheet with Extensions</span></center><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 15px; height:200px; margin-right:100px; padding: 10px; background:white;">
+style="font-family:monospace; font-size: 15px; margin-right:100px; overflow-x:auto; cursor: default;">
 Ciphertext: (Type or paste cipher into this box, then enter the period and press the ENTER key)<BR>
 <TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>
 </div>
@@ -1789,11 +1898,11 @@ Ciphertext: (Type or paste cipher into this box, then enter the period and press
 <span style="font-weight:bold;">Enter Period=></span>
 <input type = text name=period_entry value = "2" size = 3 onKeyPress="checkEnter(event)">
 </span>
-<INPUT onclick=drag_crib(); type=button value="crib" >
-<INPUT onclick=drag_left(); type=button value="<-" >
-<INPUT onclick=drag_right(); type=button value="->" >
-<INPUT onclick=do_undo(); type=button value="undo" >
-<INPUT onclick=do_redo(); type=button value="redo" id="redo_button" disabled>
+<INPUT onclick=drag_crib(); type=button value="crib" data-tip="Enter a probable word; it is placed at the first position that fits and written into the key table" >
+<INPUT onclick=drag_left(); type=button value="<-" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick=drag_right(); type=button value="->" data-tip="Move the crib to the next position that fits" >
+<INPUT onclick=do_undo(); type=button value="undo" data-tip="Take back the last change to the key table" >
+<INPUT onclick=do_redo(); type=button value="redo" id="redo_button" disabled data-tip="Put back the key table change that was last undone">
 <span id="crib_repeats">
 &nbsp
 </span>
@@ -1803,14 +1912,18 @@ Ciphertext: (Type or paste cipher into this box, then enter the period and press
 <INPUT onclick=start_over(); type=button value="start over" >
 --------->
  
-<INPUT onclick=redo(); type=button value="clear" >
+<INPUT onclick=redo(); type=button value="clear" data-tip="Erase the ciphertext and the key table to start a new cipher" >
 <span  style="border:2px solid black; padding:10px; background:yellow;">
-<INPUT onclick=do_extend(); type=button value="extend" >
+<INPUT onclick=do_extend(); type=button value="extend" data-tip="Fill in key table letters that follow from the ones already there, using the methods ticked beside this button" >
 <input type="checkbox" checked name="chain" > Double chain
 <input type="checkbox" name="rect_fill" > Rectangle fill
-<input type="checkbox" name="q3" > Quag 3
+<span style="border:1px solid black; border-radius:4px; padding:2px 6px; background:white;" data-tip="Quagmire type: Quag 1 puts the cipher alphabet across the top of the key table">
+<label><input type="radio" name="quag_type" value="1" onchange="change_quag_type(this)">Quag 1</label>
+<label><input type="radio" name="quag_type" value="3" onchange="change_quag_type(this)">Quag 3</label>
+<label><input type="radio" name="quag_type" value="other" checked onchange="change_quag_type(this)">Quag (other)</label>
+</span>
 &nbsp;&nbsp;&nbsp;
-<input onclick="do_max_chain()" type=button value="Max chain" >
+<input onclick="do_max_chain()" type=button value="Max chain" data-tip="Show the longest chain of letters linking two key table rows, with its decimations when it is complete" >
 
 </span>
 <!--
@@ -1827,32 +1940,32 @@ Ciphertext: (Type or paste cipher into this box, then enter the period and press
 </div>	
 
 
-Click on one of the blue symbols below , then click on a cell in the key table or beneath a cipher pair in the box above. 
-(? symbol for possible words)<BR>
-<!-- mark off space for letter block -->
-<div id="letterblock" class="letter_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; border: 3px ridge black; 
-	margin-right:20px; padding:10px">
+Click a cell in the key table or a plaintext letter beneath a cipher pair, then type a letter. Delete, hyphen or Space clears it; Esc cancels the selection.<BR>
+Plaintext letters can be typed one after another: the selection moves to the next letter. Backspace clears the plaintext letter before the selection.<BR>
+For possible words, click a plaintext letter and type ?, or click the ? below and then click a plaintext letter.<BR>
+<!-- mark off space for the possible words query -->
+<div id="letterblock" style="font-family:monospace; font-size: 15px; margin-top:6px;">
 </div>
 <BR>
 Key Table:
-<span id="freq_legend" style = "float:right; padding:5px;">
+<span id="freq_legend" style = "margin-left:40px; padding:5px;">
 </span>
 <br>
 <br>
 <!-- mark off space for key block -->
-<div id="keyblock" class="key_block" style="font-family:monospace; font-size: 15px; cursor: crosshair; padding:10px">
+<div id="keyblock" class="key_block" style="font-family:monospace; font-size: 15px; cursor: default; padding:10px">
 </div>
 
 <!-- mark off space for swap -->
 <div id="swapblock">
 </div>
-<INPUT onclick=save_to_disk(); type=button value="save work to disk" >
-<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >
-<INPUT onclick=clear_disk(); type=button value="clear work from disk" >
+<INPUT onclick=save_to_disk(); type=button value="save work to disk" data-tip="Save the ciphertext, period and key table in this browser, replacing any earlier save" >
+<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" data-tip="Reload the ciphertext, period and key table last saved in this browser" >
+<INPUT onclick=clear_disk(); type=button value="clear work from disk" data-tip="Delete the saved work from this browser" >
 
 <script type="text/javascript">
 //screen_check();
+set_quag_type(document.ciphertext.quag_type.value); // the browser may restore a type chosen before a reload
 reset_key();
 letterblock_setup();
 keyblock_setup();
@@ -1868,5 +1981,6 @@ trie_initialize();
 </Form>
 ---------->
 
+<div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 </BODY>
 </HTML>
