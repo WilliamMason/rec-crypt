@@ -834,8 +834,18 @@ function split_code_pairs() {
     undo_index = redo_index = 0;            
 }	
 
+// the box is made once per cipher so a width the user dragged it to survives redraws
+function cipher_box() {
+	var box = document.getElementById('cipher_box');
+	if (!box) {
+		document.getElementById('outputblock').innerHTML = '<div id="cipher_box" data-tip="Drag the bottom right corner to fit more pairs on a line" style="width:'+(3*pair_line_limit)+'ch; min-width:3ch; padding:10px; background:white; resize:horizontal; overflow:hidden;"></div>';
+		box = document.getElementById('cipher_box');
+	}
+	return(box);
+}
+
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_pairs;
+	var str,pos,numb_pairs,ce,c;
 	if (pair_setup ==0) {
 		setup_code_pairs();
 	}
@@ -845,38 +855,16 @@ function xlate() {
 	//s += "inv key at D1 is "+inv_key['D1'];
 	//document.debug.output_area.value= s; 		
 	str='';
-	//str='<style="font-family:monospace; font-size:15px;">';
-	limit=pair_line_limit;
 	numb_pairs=code_array.length-1;//final entry not a code pair
-	if (numb_pairs<limit)
-		limit = numb_pairs;
-	pos=0;
-	cnt=0;
-	pl='';
-	while (pos<numb_pairs ) {
-		ce=code_array[pos];		
-		str += ce+' '
+	for (pos=0;pos<numb_pairs;pos++) {
+		ce=code_array[pos];
 		c = inv_key[ce];
-		if ( old_xlation[pos] != c){
-			old_xlation[pos]=c;	
-			pl = pl+'<font color="red"><span id="pt'+pos+'" class = "plain'+pos+'">'+c+'</span></font>&nbsp;&nbsp;';
-		}
-		else
-			pl = pl+'<span id="pt'+pos+'" class = "plain'+pos+'">'+c+'</span>&nbsp;&nbsp;';
-		//pl = pl+c+'&nbsp;&nbsp;';
-		pos++;
-		cnt++;
-		if (cnt>=limit) {
-			//str=str+'\n'+pl+'\n';
-			str = str+'<br><font color="blue">'+pl+'</font><br>'
-			pl='';
-			cnt=0;
-			if (pos+pair_line_limit>numb_pairs)
-				limit = numb_pairs-pos;;
-		}
+		str += '<span style="display:inline-block; width:3ch; vertical-align:top;">';
+		str += '<span data-tip="Position '+(pos+1)+'">'+ce+'</span><br>';
+		str += '<span id="pt'+pos+'" class = "plain'+pos+'" style="color:'+(old_xlation[pos] != c ? 'red' : 'blue')+'">'+c+'</span></span>';
+		old_xlation[pos]=c;
 	}
-	//document.ciphertext.cipher_place.value=str;
-	document.getElementById('outputblock').innerHTML='<div style="display:inline-block; padding:10px; background:white; white-space:nowrap;">'+str+'</div>';
+	cipher_box().innerHTML=str;
 	selected_plaintext_pos = -1;
 	restore_keyblock(0);
 }
@@ -1932,7 +1920,7 @@ For possible words, click a plaintext letter and type ?, or click the ? below an
 </div>
 <BR>
 Key Table:
-<span id="freq_legend" style = "float:right; padding:5px;">
+<span id="freq_legend" style = "margin-left:40px; padding:5px;">
 </span>
 <br>
 <br>
