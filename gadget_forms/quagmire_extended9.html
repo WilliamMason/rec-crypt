@@ -1913,7 +1913,7 @@ Ciphertext: (Type or paste cipher into this box, then enter the period and press
 --------->
  
 <INPUT onclick=redo(); type=button value="clear" data-tip="Erase the ciphertext and the key table to start a new cipher" >
-<span  style="border:2px solid black; padding:10px; background:yellow;">
+<div style="display:table; margin-top:12px; border:2px solid black; padding:10px; background:yellow;">
 <INPUT onclick=do_extend(); type=button value="extend" data-tip="Fill in key table letters that follow from the ones already there, using the methods ticked beside this button" >
 <input type="checkbox" checked name="chain" > Double chain
 <input type="checkbox" name="rect_fill" > Rectangle fill
@@ -1925,7 +1925,7 @@ Ciphertext: (Type or paste cipher into this box, then enter the period and press
 &nbsp;&nbsp;&nbsp;
 <input onclick="do_max_chain()" type=button value="Max chain" data-tip="Show the longest chain of letters linking two key table rows, with its decimations when it is complete" >
 
-</span>
+</div>
 <!--
 &nbsp;
 <INPUT onclick=instructions(); type=button value="instructions" >
