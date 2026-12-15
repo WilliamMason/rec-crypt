@@ -1027,23 +1027,28 @@ function letterblock_setup() {
 	document.getElementById('letterblock').innerHTML = '<span class="?key" data-tip="Click, then click a plaintext letter to list the words that fit there" style="color:blue; cursor:pointer; border: 2px solid black; background:white; padding:0 6px;">?</span>';
 }
 
+var KEY_GUTTER = '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
+
+function key_row_gutter(row) {
+	return(row == Math.floor((period-1)/2) ? 'CIPHER&nbsp;' : KEY_GUTTER);
+}
+
 function keyblock_setup() {
 	var s,i,c;
 
 	period = parseInt(document.ciphertext.period_entry.value);	
-    s='';
-	s = s+'&nbsp'+'&nbsp';
+    s = KEY_GUTTER+'&nbsp'+'&nbsp'+'<span style="display:inline-block; text-align:center; white-space:nowrap;">PLAIN<br>';
 	//letters across the top
 	for (i=0;i<26;i++) {
 			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
 			s=s+'&nbsp<span width="75" height = "75" >';
 			s=s+symbols.charAt( plain_key[i] )+'</span> </span>';
 	}		
-	s=s+'<br>';
+	s=s+'</span><br>';
 	for (i=0;i<period;i++) {
 		cr = period_row.charAt(i);
 		//digit on the side
-		s = s+cr+'&nbsp';
+		s = s+key_row_gutter(i)+cr+'&nbsp';
 		//row of cells
 		for (j=0;j<26;j++) {
 			cc=c_symbols.charAt(j);
@@ -1063,19 +1068,18 @@ function restore_keyblock(flag) { // if flag ==1 include green selection boxes
 	var s,i,c,co,v,j,c2;
 
 	period = parseInt(document.ciphertext.period_entry.value);	
-	s='';
-	s = s+'&nbsp'+'&nbsp';
+	s = KEY_GUTTER+'&nbsp'+'&nbsp'+'<span style="display:inline-block; text-align:center; white-space:nowrap;">PLAIN<br>';
 	//letters across the top
 	for (i=0;i<26;i++) {
 			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
 			s=s+'&nbsp<span width="75" height = "75" >';
 			s=s+symbols.charAt( plain_key[i] )+'</span> </span>';
 	}		
-	s=s+'<br>';
+	s=s+'</span><br>';
 	for (i=0;i<period;i++) {
 		cr = period_row.charAt(i);
 		//digit on the side
-		s = s+cr+'&nbsp';
+		s = s+key_row_gutter(i)+cr+'&nbsp';
 		//row of cells
 		for (j=0;j<26;j++) {
 			cc=c_symbols.charAt(j);
@@ -1100,7 +1104,7 @@ function restore_keyblock(flag) { // if flag ==1 include green selection boxes
 		s=s+'&nbsp <br>';	
 	}	
 	if (flag) {//put in green column boxes
-		s = s+'&nbsp'+'&nbsp';
+		s = s+KEY_GUTTER+'&nbsp'+'&nbsp';
 		// green selection boxes
 		for (i=0;i<26;i++) {
 				c = c_symbols.charAt(i);
