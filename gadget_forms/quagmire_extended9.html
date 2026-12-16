@@ -351,7 +351,7 @@ function get_fitting_words(s){
 		le++;
 		if (numb_fitting_words > TOO_MANY_WORDS) break; // too many to use!
 	}
-	str = "There are "+numb_fitting_words+" fitting words at position: "+s+" . Show them?";
+	str = "There are "+numb_fitting_words+" fitting words at position "+(parseInt(s)+1)+". Show them?";
 	var show_words=confirm(str);
 	if ( show_words==true)
 		show_filtered_words(s);
@@ -648,9 +648,114 @@ function complete_the_squares(){
 }
 									
 
+// Direct symmetry of position: when the headings are in sliding order every row is the same
+// sequence shifted, so one letter shared by two rows fixes the column offset between them.
+function row_columns(row) {
+	var j,v,columns = {};
+	for (j=0;j<26;j++) {
+		v = quag_key[c_symbols.charAt(j)+row];
+		if (v != '-')
+			columns[v] = j;
+	}
+	return(columns);
+}
+
+// A slid letter remembers the row it was first known in, so a contradiction found between
+// two rows can be blamed on the rows whose letters actually disagree.
+var slide_origin = {};
+
+function letter_origin(cell) {
+	return(slide_origin[cell] || cell.charAt(1));
+}
+
+function key_letter_text(letter) {
+	return(quag_type == '1' ? letter.toLowerCase() : letter);
+}
+
+function contradiction(cells) {
+	var rows = [];
+	cells.forEach(function(cell) {
+		var row = letter_origin(cell);
+		if (rows.indexOf(row) == -1)
+			rows.push(row);
+	});
+	rows.sort(function(a,b) { return(period_row.indexOf(a)-period_row.indexOf(b)); });
+	if (rows.length == 1)
+		return('The letters of row '+rows[0]+' contradict each other');
+	return('Rows '+rows.slice(0,-1).join(', ')+' and '+rows[rows.length-1]+' contradict each other');
+}
+
+// returns the column offset from row1 to row2, or null if they share no letter
+function row_offset(row1, row2) {
+	var letter,first,offset = null,columns1 = row_columns(row1),columns2 = row_columns(row2);
+	for (letter in columns1) {
+		if (!(letter in columns2))
+			continue;
+		if (offset === null) {
+			first = letter;
+			offset = (columns2[letter]-columns1[letter]+26)%26;
+		}
+		else if (offset != (columns2[letter]-columns1[letter]+26)%26)
+			throw new Error(contradiction([c_symbols.charAt(columns1[first])+row1, c_symbols.charAt(columns1[letter])+row1,
+					c_symbols.charAt(columns2[first])+row2, c_symbols.charAt(columns2[letter])+row2])
+				+': they place '+key_letter_text(letter)+' both '+(columns1[letter]-columns1[first]+26)%26
+				+' and '+(columns2[letter]-columns2[first]+26)%26+' columns after '+key_letter_text(first)+'.');
+	}
+	return(offset);
+}
+
+function copy_row(from_row, to_row, offset) {
+	var j,v,from_cell,cell,added = 0;
+	for (j=0;j<26;j++) {
+		from_cell = c_symbols.charAt(j)+from_row;
+		v = quag_key[from_cell];
+		if (v == '-')
+			continue;
+		cell = c_symbols.charAt((j+offset)%26)+to_row;
+		if (quag_key[cell] == v)
+			continue;
+		if (quag_key[cell] != '-')
+			throw new Error(contradiction([from_cell, cell])+': lined up, they put '+key_letter_text(v)
+				+' where '+key_letter_text(quag_key[cell])+' already is.');
+		quag_key[cell] = v;
+		slide_origin[cell] = letter_origin(from_cell);
+		added++;
+	}
+	return(added);
+}
+
+// returns the number of letters added, or -1 if the key table contradicts itself
+function slide_rows() {
+	var i,j,row1,row2,offset,changes = 0;
+	try {
+		for (i=0;i<period;i++) for (j=i+1;j<period;j++) {
+			row1 = period_row.charAt(i);
+			row2 = period_row.charAt(j);
+			offset = row_offset(row1, row2);
+			if (offset === null)
+				continue;
+			changes += copy_row(row1, row2, offset);
+			changes += copy_row(row2, row1, (26-offset)%26);
+		}
+	} catch (e) {
+		alert(e.message);
+		return(-1);
+	}
+	return(changes);
+}
+
+function add_to_inv_code_key() {
+	var i,j,v;
+	for (i=0;i<period;i++) for (j=0;j<26;j++) {
+		v = quag_key[c_symbols.charAt(j)+period_row.charAt(i)];
+		if (v != '-')
+			inv_code_key[v+period_row.charAt(i)] = symbols.charAt(j);
+	}
+}
+
 function extend(){
-	var s,c,chain_flag,rect_flag;
-	var flag, total_changes;
+	var s,c,chain_flag,rect_flag,slide_flag;
+	var flag, total_changes, pass_changes;
 	
 	// get inverse code key, don't  use regular inverse key in case columns were swapped
 	period = parseInt(document.ciphertext.period_entry.value);	
@@ -672,37 +777,37 @@ function extend(){
 		rect_flag = true;
 	else
 		rect_flag = false;
+	slide_flag = document.ciphertext.slide_rows.checked;
+	slide_origin = {};
 	if (q3_flag) // add fixed row at bottom
 		for (j=0;j<26;j++){
 			quag_key[ c_symbols.charAt(j)+period_row.charAt(period) ] = c_symbols.charAt(plain_key[j]);
 		    inv_code_key[c_symbols.charAt(plain_key[j])+period_row.charAt(period)  ] = symbols.charAt( j );
 	}
 
-	flag=1;
+	// each method can open the way for the others, so passes repeat until none adds a letter
 	total_changes = 0;
-	while(flag !=0) {
-		if (chain_flag){
+	do {
+		pass_changes = 0;
+		if (slide_flag) {
+			flag = slide_rows();
+			if (flag == -1) // array was inconsistent
+				return(false);
+			pass_changes += flag;
+			add_to_inv_code_key();
+		}
+		if (chain_flag) {
 			flag = complete_the_squares();
-            if (flag == -1) // array was inconsistent
-                return(false);
-			total_changes += flag;
-			while (flag !=0){
-				flag = complete_the_squares();
-                if (flag == -1) // array was inconsistent
-                    return(false);
-				total_changes += flag;
-			}
+			if (flag == -1) // array was inconsistent
+				return(false);
+			pass_changes += flag;
 		}
 		if (rect_flag) {
-			flag = fill_in_rectangles();
-			total_changes += flag;
-			for (i=0;i<period;i++) for (j=0;j<26;j++) {
-				if (quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ]!= '-')
-				  inv_code_key[quag_key[ c_symbols.charAt(j)+period_row.charAt(i) ]+period_row.charAt(i) ] 
-				  	= symbols.charAt( j );
-            }
+			pass_changes += fill_in_rectangles();
+			add_to_inv_code_key();
 		}
-	}
+		total_changes += pass_changes;
+	} while (pass_changes != 0);
 	s  = "there were "+total_changes+" additions to the key table";
 	alert(s);
 	//xlate();
@@ -761,9 +866,11 @@ function get_inverse_key() {
 	}
 }
 
+// Quag 1 headings are the straight cipher alphabet, so its rows slide from the start
 function set_quag_type(type) {
 	quag_type = type;
 	q3_flag = (type == '3');
+	document.ciphertext.slide_rows.checked = (type == '1');
 }
 
 function key_has_letters() {
@@ -1202,6 +1309,7 @@ function checkEnter(e){ //e is event object passed from function invocation by e
 
 function start_over() {
 	keep_key_flag = 0;
+	save_crib_base(false);
 	reset_key();
 	letterblock_setup()
 	keyblock_setup()
@@ -1230,11 +1338,33 @@ function redo() {
 	}	
 }	
 
+// The crib is always placed on this base, never on letters an extend or an earlier placement added:
+// either an empty table, or the key table the solver chose to keep when entering the crib.
+var crib_base_key = null, crib_base_plain_key = null;
+
+function save_crib_base(keep_key_table) {
+	crib_base_key = keep_key_table ? Object.assign({}, quag_key) : null;
+	crib_base_plain_key = keep_key_table ? plain_key.slice() : null;
+}
+
+function reset_to_crib_base() {
+	var v;
+	if (crib_base_key == null) {
+		keep_key_flag = 0;
+		reset_key();
+		return;
+	}
+	for (v in crib_base_key)
+		quag_key[v] = crib_base_key[v];
+	for (v=0;v<26;v++)
+		plain_key[v] = crib_base_plain_key[v];
+}
+
 // on success the crib is in the key table; the callers redraw it
 function ck_crib_pos() {
 	var c,pair,i;
 
-	reset_key();
+	reset_to_crib_base();
 	for (i=0;i<cribtext.length;i++) {
 		c = cribtext.charAt(i);
 		if (alpha.indexOf(c) == -1) // '-' or '?' in a crib matches any letter
@@ -1265,11 +1395,11 @@ function drag_right() {
 		crib_pos++;
 	}
 	if ( not_found ){
-		reset_key();
-		keyblock_setup();	
-	}	
+		reset_to_crib_base();
+		keyblock_setup();
+	}
 	//fill in plaintext
-	show_swap();	
+	show_swap();
 	xlate();
 }
 
@@ -1290,9 +1420,9 @@ function drag_left(){
 		crib_pos--;
 	}
 	if ( not_found ){
-		reset_key();
-		keyblock_setup();	
-	}	
+		reset_to_crib_base();
+		keyblock_setup();
+	}
 	//fill in plaintext
 	show_swap();	
 	xlate();
@@ -1314,14 +1444,8 @@ function drag_crib() {
 			flag = 1;
 			break;
 	}
-	if (flag){
-		ck=confirm('Include current key table?');
-		if (ck == true)
-			temp_save();
-		else
-			keep_key_flag = 0;
-	}
-	
+	save_crib_base(flag && confirm('Include current key table?'));
+
 	cribtext='';
 	crib = crib.toLowerCase();	
 	for (i=0;i<crib.length;i++) {
@@ -1340,8 +1464,8 @@ function drag_crib() {
 		crib_pos++;
 	}
 	if ( not_found ){
-		reset_key();
-		keyblock_setup();	
+		reset_to_crib_base();
+		keyblock_setup();
 	}
 	//fill in plaintext
 	show_swap();
@@ -1917,6 +2041,7 @@ Ciphertext: (Type or paste cipher into this box, then enter the period and press
 <INPUT onclick=do_extend(); type=button value="extend" data-tip="Fill in key table letters that follow from the ones already there, using the methods ticked beside this button" >
 <input type="checkbox" checked name="chain" > Double chain
 <input type="checkbox" name="rect_fill" > Rectangle fill
+<label data-tip="Copy letters between rows at the column offset their shared letters give. Assumes the column headings are in sliding order: straight in Quag 1 and Quag 2, or the recovered key order in Quag 3 and Quag 4."><input type="checkbox" name="slide_rows"> Slide rows</label>
 <span style="border:1px solid black; border-radius:4px; padding:2px 6px; background:white;" data-tip="Quagmire type: Quag 1 puts the cipher alphabet across the top of the key table">
 <label><input type="radio" name="quag_type" value="1" onchange="change_quag_type(this)">Quag 1</label>
 <label><input type="radio" name="quag_type" value="3" onchange="change_quag_type(this)">Quag 3</label>
@@ -1951,9 +2076,8 @@ Key Table:
 <span id="freq_legend" style = "margin-left:40px; padding:5px;">
 </span>
 <br>
-<br>
 <!-- mark off space for key block -->
-<div id="keyblock" class="key_block" style="font-family:monospace; font-size: 15px; cursor: default; padding:10px">
+<div id="keyblock" class="key_block" style="font-family:monospace; font-size: 15px; cursor: default; padding:0 10px 10px 10px">
 </div>
 
 <!-- mark off space for swap -->
