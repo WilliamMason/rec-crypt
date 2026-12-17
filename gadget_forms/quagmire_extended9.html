@@ -1215,7 +1215,8 @@ function keyblock_setup() {
 		s=s+'&nbsp <br>';	
 	}	
 	s=s+'<br>';	
-	document.getElementById('keyblock').innerHTML=s;	
+	document.getElementById('keyblock').innerHTML=s;
+	document.getElementById('indicator_block').innerHTML = '';
 	selected_key_cell = '';
 }
 
@@ -1266,9 +1267,140 @@ function restore_keyblock(flag) { // if flag ==1 include green selection boxes
 		s=s+'&nbsp <br>';			
 	} // end if flag
 	
-	s=s+'<br>';	
+	s=s+'<br>';
 	document.getElementById('keyblock').innerHTML=s;
 	selected_key_cell = '';
+	indicator_readout();
+}
+
+// Quag 1 rows are one keyed sequence slid along the straight cipher alphabet, so the headings
+// above any one column of that sequence spell the indicator key, Caesar-shifted.
+// Returns each row's column offset from the first row of the group that holds start.
+function aligned_group(start) {
+	var i,row,other,offset,offsets = {},queue = [start];
+	offsets[start] = 0;
+	while (queue.length) {
+		row = queue.shift();
+		for (i=0;i<period;i++) {
+			other = period_row.charAt(i);
+			if (other in offsets)
+				continue;
+			offset = row_offset(row, other);
+			if (offset === null)
+				continue;
+			offsets[other] = (offsets[row]+offset)%26;
+			queue.push(other);
+		}
+	}
+	return(offsets);
+}
+
+function largest_aligned_group() {
+	var i,row,offsets,best = {};
+	for (i=0;i<period;i++) {
+		row = period_row.charAt(i);
+		if (row in best || Object.keys(row_columns(row)).length == 0)
+			continue;
+		offsets = aligned_group(row);
+		if (Object.keys(offsets).length > Object.keys(best).length)
+			best = offsets;
+	}
+	return(best);
+}
+
+// the plaintext letters of the slid sequence, indexed by column of the group's first row
+function aligned_sequence(offsets) {
+	var m,row,v,sequence = [];
+	for (m=0;m<26;m++)
+		for (row in offsets) {
+			v = quag_key[c_symbols.charAt((m+offsets[row])%26)+row];
+			if (v != '-')
+				sequence[m] = v;
+		}
+	return(sequence);
+}
+
+function indicator_line(offsets, shift) {
+	var i,row,line = [];
+	for (i=0;i<period;i++) {
+		row = period_row.charAt(i);
+		line.push(row in offsets ? key_header_letter((shift+offsets[row])%26) : '?');
+	}
+	return(line);
+}
+
+function indicator_readout() {
+	var shift,offsets,sequence,s,block = document.getElementById('indicator_block');
+	block.innerHTML = '';
+	if (quag_type != '1')
+		return;
+	try {
+		offsets = largest_aligned_group();
+	} catch (e) {
+		block.textContent = 'Indicator key: '+e.message;
+		return;
+	}
+	if (Object.keys(offsets).length < 2)
+		return;
+	sequence = aligned_sequence(offsets);
+	s = '<span data-tip="Each line lists, row by row, the CIPHER letter above one plaintext letter. One line spells the indicator key. Click it to type the key and fill in the rows marked ?">Indicator key (click the line that spells it):</span>';
+	s += '<div style="column-width:'+(2*period+5)+'ch; max-width:110ch; margin-top:4px;">';
+	for (shift=0;shift<26;shift++)
+		s += '<div class="indicator_line" onclick="apply_indicator('+shift+')">'
+			+(sequence[shift] ? sequence[shift].toLowerCase() : '-')+': '+indicator_line(offsets, shift).join(' ')+'</div>';
+	block.innerHTML = s+'</div>';
+}
+
+// The indicator letter of a row fixes the column of the slid sequence in that row
+function apply_indicator(shift) {
+	var i,m,row,letter,column,offset,cell,v,answer,added = {};
+	var offsets = largest_aligned_group(), sequence = aligned_sequence(offsets), line = indicator_line(offsets, shift);
+	answer = prompt('Type the indicator key, one letter per row, with ? for a row you do not know:', line.join(''));
+	if (answer === null)
+		return;
+	answer = answer.toUpperCase().replace(/\s/g, '');
+	if (answer.length != period || /[^A-Z?]/.test(answer)) {
+		alert('The indicator key needs '+period+' letters or ?, one per row.');
+		return;
+	}
+	for (i=0;i<period;i++) {
+		row = period_row.charAt(i);
+		letter = answer.charAt(i);
+		if (letter == '?')
+			continue;
+		if (row in offsets) {
+			if (letter != line[i]) {
+				alert('Row '+row+' is already lined up with the others: its indicator letter is '+line[i]+'.');
+				return;
+			}
+			continue;
+		}
+		offset = (c_symbols.indexOf(key_column(letter))-shift+26)%26;
+		for (m=0;m<26;m++) {
+			v = sequence[m];
+			if (!v)
+				continue;
+			cell = c_symbols.charAt((m+offset)%26)+row;
+			if (quag_key[cell] == v)
+				continue;
+			if (quag_key[cell] != '-' || row_holds(v, row)) {
+				alert('Indicator letter '+letter+' does not fit row '+row+': it puts '+v.toLowerCase()+' under '
+					+key_header_letter((m+offset)%26)+(quag_key[cell] != '-' ? ', where '+quag_key[cell].toLowerCase()+' already is.'
+					: ', but the row already has '+v.toLowerCase()+' under '+key_header_letter(row_columns(row)[v])+'.'));
+				return;
+			}
+			added[cell] = v;
+		}
+	}
+	if (Object.keys(added).length == 0) {
+		alert('No row was filled: give a letter for at least one row marked ?.');
+		return;
+	}
+	keep_key_flag = 0;
+	update_undo();
+	for (cell in added)
+		quag_key[cell] = added[cell];
+	restore_original();
 }
 
 
@@ -1997,6 +2129,8 @@ document.addEventListener('mousedown', hide_tooltip);
 option.even {background-color:#909090;color:#ffffff;}
 option.odd {background-color:#999999;color:#00008b;}
 select {width:150px; font-family:monospace;}
+.indicator_line {cursor:pointer; white-space:nowrap;}
+.indicator_line:hover {background:#80d0ff;}
 
 </style>
 
@@ -2078,6 +2212,8 @@ Key Table:
 <br>
 <!-- mark off space for key block -->
 <div id="keyblock" class="key_block" style="font-family:monospace; font-size: 15px; cursor: default; padding:0 10px 10px 10px">
+</div>
+<div id="indicator_block" style="font-family:monospace; font-size: 15px; padding:0 10px 10px 10px">
 </div>
 
 <!-- mark off space for swap -->
