@@ -9,67 +9,32 @@
 <!-- written by BION -->
 <HEAD>
 <TITLE>Grandpre Worksheet</TITLE>
-<!-- load key_word array -->
-<script type="text/javascript" src="word8.js">
-</script>
 
 <!-- load word_list array -->
 <script type="text/javascript" src="bigword.js">
 </script>
 
 <script type="text/javascript">
-//next definition needed by Internet explorer, firefox already has it
-if (!Array.prototype.indexOf)
-{
-  Array.prototype.indexOf = function(elt /*, from*/)
-  {
-    var len = this.length;
-
-    var from = Number(arguments[1]) || 0;
-    from = (from < 0)
-         ? Math.ceil(from)
-         : Math.floor(from);
-    if (from < 0)
-      from += len;
-
-    for (; from < len; from++)
-    {
-      if (from in this &&
-          this[from] === elt)
-        return from;
-    }
-    return -1;
-  };
-}
-
 
 var code,code_array,crib_pos,cribtext;
 var symbols="abcdefghijklmnopqrstuvwxyz-?"
-var digits="1234567890";
-val_letter_selected=0;
+var digits="12345678";
+var letter_selected=0;
 var fire_fox=!document.all;
-var dobj, solving_flag =0;
+var solving_flag =0;
 var asize = 8;
-var line_len = 90;
 var crib_entered=0;
+var crib_cells = []; // cells holding letters of the placed crib that aren't fixed yet
 var pair_line_limit=28;
-var last_cell,numb_repeats;
-var key_selected=-1;
-var partial_key;
-var filtered_words = new Array();
-var inserting_word_flag=0;
+var numb_repeats;
 var data;
+var selected_plaintext_pos = -1;
+var selected_key_cell = '';
 
-//try associative array for key
-var gran_key = new Array();
-var backup_key = new Array();
-var saved_gran_key = new Array();
-var freq = new Array();
+var gran_key = {};
+var freq = {};
 
-// multiple crib entries
-var temp_key = new Array();
-var temp_plain_key = new Array();
-var keep_key_flag=0;
+var temp_key = {};
 var old_xlation;
 
 // trie stuff
@@ -86,7 +51,7 @@ var TOO_MANY_WORDS = 1000;
 
 function new_trie_element(indx){
 	var i;
-	
+
 	trie[indx] = new Array();
 	for ( i=0;i<26;i++)
 		trie[indx][i] = EMPTY;
@@ -122,7 +87,7 @@ function insert_word(wrd){
 
 function make_trie(){ // both forward and reverse
 	var i;
-	
+
 	for (i=0;i<26*2;i++)
 		new_trie_element(i);
 	max_trie_index = 26;
@@ -130,16 +95,6 @@ function make_trie(){ // both forward and reverse
 		insert_word(word_list[i]);
 	}
 
-}
-
-function trie_initialize(){
-	var str,n;
-	
-	make_trie();
-	n = word_list.length;
-	str = "loaded "+n+" words using "+max_trie_index+" trie elements";
-	//document.getElementById('cipher_place').value = str;		
-	//alert(str);
 }
 
 function get_trie_index(str){ // get index of last trie element in the string str, already verified that str is in trie
@@ -152,21 +107,21 @@ function get_trie_index(str){ // get index of last trie element in the string st
 	cnt = 1;
 	//if (cnt == len) return(current_index);
 	while(cnt < len){
-		c = str.charAt(cnt);		
+		c = str.charAt(cnt);
 		n =  alpha.indexOf(c);
-		current_index = trie[current_index][n];		
+		current_index = trie[current_index][n];
 		cnt++;
 	}
 	return(current_index);
 }
-	
+
 
 function get_fitting_strings(s,len){ // get fitting strings of length len starting at position s
 	// extend from previous fitting strings array if len >1
 	var pos,letter,cell,c;
 	var temp_strings, numb_temp;
 	var i,j,n,str,trie_index;
-	
+
 	pos = parseInt(s); // starting position in cipher
 	if (len == 1) { // at start, no strings stored yet
 		temp_save(); // get current key into temp_key array
@@ -215,67 +170,47 @@ function get_fitting_strings(s,len){ // get fitting strings of length len starti
 		for (i=0;i<numb_fitting_strings;i++)
 			fitting_strings[i] = temp_strings[i];
 	}
-	return(numb_fitting_strings);	
-}		
-
-function show_choice2(s){
-	var newword,str,pos,insert_pos;
-	var i;
-	
-	insert_pos = parseInt(s);
-	pos = document.getElementById('wordlist2')	
-	newword = pos.options[pos.selectedIndex].text
-	//str = "Choice is "+newword+"  at position "+insert_pos;
-	//alert(str);
-	for (i=0;i<newword.length;i++) {
-		c = newword.charAt(i);
-		gran_key[code_array[insert_pos+i]]=c;
-	}
-	xlate();
-	restore_keyblock();		
+	return(numb_fitting_strings);
 }
 
-function undo_key2(){
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		gran_key[ digits.charAt(i)+digits.charAt(j) ] = temp_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-	xlate();
-	restore_keyblock();
-
+function temp_save(){
+	for (var cell in gran_key)
+		temp_key[cell] = gran_key[cell];
 }
 
-function close_table2(){
-	hide_repeats();
+function show_choice(s){
+	var insert_pos = parseInt(s);
+	var pos = document.getElementById('wordlist');
+	if (pos.selectedIndex == -1)
+		return;
+	var newword = pos.options[pos.selectedIndex].text;
+	change_key(function() {
+		for (var i=0;i<newword.length;i++)
+			enter_letter(code_array[insert_pos+i], newword.charAt(i));
+	});
 }
 
-
-function show_filtered_words2(spos) {
-	var x,str;
-	
+function show_filtered_words(spos) {
+	var str,state,alts;
 	if ( numb_fitting_words==0) {
 		alert("No words in list!");
 		return;
 	}
-	temp_save(); // so can undo
 	alts=["even","odd"];
-	str= '<SELECT  size="5" id="wordlist2">';
-	
+	str= '<SELECT  size="5" id="wordlist">';
 	state=0;
 	for (var i=0;i<numb_fitting_words;i++) {
 		str += '<OPTION class="'+alts[state]+'">'+fitting_words[i];
 		state ^=1 ;
-	}		
-	str += '</select><br><input type="button" value="Insert into text" onclick="show_choice2('+spos+')">'
-	str += '<input type="button" value="Undo" onclick=undo_key2()>';	
-	str += '<br><input type="button" value="Close" onclick=close_table2()>';
+	}
+	str += '</select><br><input type="button" value="Insert into text" data-tip="Write the selected word into the key table at this position" onclick="show_choice('+spos+')">'
+	str += '<br><input type="button" value="Close" data-tip="Close the word list" onclick="hide_repeats()">';
 	document.getElementById('crib_repeats').innerHTML= str;
 }
 
-
-
 function get_fitting_words(s){
-	var str,n,m,le;
-	
+	var str,n,le;
+
 	numb_fitting_words = 0;
 	n = get_fitting_strings(s,1);
 	le = 2;
@@ -284,46 +219,136 @@ function get_fitting_words(s){
 		le++;
 		if (numb_fitting_words > TOO_MANY_WORDS) break; // too many to use!
 	}
-	str = "There are "+numb_fitting_words+" fitting words at position: "+s+" . Show them?";
-	var show_words=confirm(str);
-	if ( show_words==true)
-		show_filtered_words2(s);
-	//alert(str);
+	str = "There are "+numb_fitting_words+" fitting words at position: "+(parseInt(s)+1)+" . Show them?";
+	if (confirm(str))
+		show_filtered_words(s);
 }
 
+// Keywords are read across the eight rows of the key table and down its first column
 
+var keyword_length_words = [];
+var open_keyword_line = -1;
+
+function keyword_cells(line) { // line 0 is the first column, lines 1 to 8 are the rows
+	return digits.split('').map(function(d) { return line == 0 ? d+'1' : line+d; });
+}
+
+function fits_pattern(word, pattern) {
+	for (var i=0;i<pattern.length;i++) {
+		if (pattern.charAt(i) != '-' && pattern.charAt(i) != word.charAt(i))
+			return(false);
+	}
+	return(true);
+}
+
+function keyword_pattern(line) {
+	return(keyword_cells(line).map(function(cell) { return gran_key[cell]; }).join(''));
+}
+
+function fitting_keywords(line) {
+	var pattern = keyword_pattern(line);
+	return(keyword_length_words.filter(function(w) { return fits_pattern(w, pattern); }));
+}
+
+function is_complete(line) {
+	return(keyword_pattern(line).indexOf('-') == -1);
+}
+
+function keyword_status(line) {
+	var count = fitting_keywords(line).length;
+	if (is_complete(line))
+		return('<span class="keyword_status">'+(count == 0 ? 'not in dictionary' : 'in dictionary')+'</span>');
+	var label = count+(count == 1 ? ' word' : ' words');
+	if (count > 0)
+		label += line == open_keyword_line ? ' &#9662;' : ' &#9656;';
+	return('<input type="button" class="keyword_count" value="'+label+'" onclick="toggle_keyword_line('+line+')"'+(count == 0 ? ' disabled' : '')+' data-tip="Show or hide the dictionary words fitting '+(line == 0 ? 'column 1' : 'this row')+'">');
+}
+
+function show_keyword_list() {
+	var s = '';
+	if (open_keyword_line != -1 && !is_complete(open_keyword_line)) {
+		s = '<b>Words fitting '+(open_keyword_line == 0 ? 'column 1' : 'row '+open_keyword_line)+'</b> <span style="font-family:monospace; font-size:17px;">'+keyword_pattern(open_keyword_line)+'</span> (click a word to insert it):';
+		s += '<div onclick="choose_keyword(event)" style="font-family:monospace; font-size:17px; margin:4px 0 12px 0; max-height:300px; overflow:auto; background:white; padding:4px 8px; color:blue;">';
+		s += fitting_keywords(open_keyword_line).map(function(w) { return '<span class="keyword">'+w+'</span>'; }).join(' ')+'</div>';
+	}
+	document.getElementById('keyword_list').innerHTML = s;
+}
+
+function toggle_keyword_line(line) {
+	open_keyword_line = line == open_keyword_line ? -1 : line;
+	restore_keyblock();
+}
+
+function choose_keyword(e) {
+	if (e.target.className != 'keyword')
+		return;
+	var word = e.target.textContent;
+	change_key(function() {
+		keyword_cells(open_keyword_line).forEach(function(cell, i) { enter_letter(cell, word.charAt(i)); });
+	});
+	hide_repeats();
+}
+
+function load_word_list(file) {
+	var reader = new FileReader();
+	reader.onload = function() {
+		var words = reader.result.toLowerCase().split(/[\s,;]+/)
+			.map(function(w) { return w.replace(/[^a-z]/g, ''); })
+			.filter(function(w) { return w.length > 0; });
+		if (words.length == 0) {
+			alert('No words found in '+file.name+'. The current word list is still in use.');
+			return;
+		}
+		use_word_list(words, file.name);
+	};
+	reader.onerror = function() {
+		alert('Could not read '+file.name+': '+reader.error.message);
+	};
+	reader.readAsText(file);
+}
+
+function use_word_list(words, name) {
+	word_list = Array.from(new Set(words));
+	keyword_length_words = word_list.filter(function(w) { return w.length == asize; });
+	trie = [];
+	make_trie();
+	restore_keyblock();
+	document.getElementById('word_list_name').textContent = 'Word list: '+name+' ('+word_list.length+' words)';
+}
 
 function reset_key() {
-	if (keep_key_flag==1 ) {
-		for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-			gran_key[ digits.charAt(i)+digits.charAt(j) ] = temp_key[ digits.charAt(i)+digits.charAt(j) ];
-		}
-	}	
-	else {	
-		for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-			gran_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
-		}
-	}
+	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++)
+		gran_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
+	crib_cells = [];
 }
 
 function input_ok() {
 	var s='Ciphertext: (Type or paste cipher into this box)<BR>';
 	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>';
-	
-	document.getElementById('outputblock').innerHTML=s;		
+
+	document.getElementById('outputblock').innerHTML=s;
+	selected_plaintext_pos = -1;
 }
 
+function fit_cipher_box() {
+	var box = document.getElementById('cipher_place');
+	box.style.height = 'auto';
+	box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight)+'px'; // textarea height includes its border
+}
+document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
 
 function setup_code_pairs() {
+	var i,j,c,state;
+
 	data = document.ciphertext.cipher_place.value;
 	state=0;
 	code = '';
 	for (i=0;i<data.length;i++) {
 		c = data.charAt(i);
-        if ( digits.indexOf(c) >7) {
-            alert("This is not an 8x8 Grandpre! Try Numbered Key worksheet instead.");
-            return;
-        }
+		if (c == '9' || c == '0') {
+			alert("This is not an 8x8 Grandpre! Try Numbered Key worksheet instead.");
+			return;
+		}
 		if ( digits.indexOf(c) >-1) {
 			if (state==0) {
 				code = code+c;
@@ -335,60 +360,46 @@ function setup_code_pairs() {
 			}
 		}
 	}
-	solving_flag=1;
 	if (state) {
 		alert("Cipher has odd number of digits!");
-		solving_flag=0;
 		return;
 	}
+	solving_flag=1;
 	code_array = code.split(' ');
-	old_xlation = ['-'];
+	old_xlation = [];
 	for (i = 0;i<code_array.length-1;i++)
 		old_xlation[i]= '-';
-	// get ciphertext frequencies	
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) 
+	// get ciphertext frequencies
+	for (i=0;i<asize;i++) for (j=0;j<asize;j++)
 		freq[ digits.charAt(i)+digits.charAt(j) ] = 0;
-	for (i in code_array)
+	for (i=0;i<code_array.length-1;i++)
 		freq[ code_array[i] ]++;
-	restore_keyblock();					
-}	
+	restore_keyblock();
+}
+
+function freq_color(count) {
+	return(['silver','orange','pink','yellow','white'][Math.min(count,4)]);
+}
 
 function freq_color_display(){
-	var i,j,s;
-	
-	s='';
-	for (i=0;i<5;i++){
-		if (i>=4)
-			co = 'white';
-		else if (i==3)
-			co = 'yellow';
-		else if (i==2)
-			co = 'pink';
-		else if (i==1)
-			co = 'orange';
-		else
-			co = 'silver'
-
-		s = s+'<span width="75" height="75" style="border: 2px solid black; padding:2px;background:'+co+';"  >';
-		s=s+'&nbsp<span width="75" height = "75" style="color:blue">';
-		s=s+i+'</span> ';
+	var s='';
+	for (var i=0;i<5;i++){
+		s = s+'<span style="border: 2px solid black; padding:2px;background:'+freq_color(i)+';"  >';
+		s=s+'&nbsp<span style="color:blue">'+i+'</span> ';
 		if ( i==4)
 			s += '+';
 		s +='</span>';
 	}
-	s=s+'&nbsp <br>';	
-	document.getElementById('freq_legend').innerHTML= s;	
-}	
-
+	document.getElementById('freq_legend').innerHTML= s;
+}
 
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_pairs;
+	var str,limit,pos,pl,cnt,numb_pairs,c,slot;
 	if (solving_flag ==0) {
 		setup_code_pairs();
-		if (solving_flag==0) return;//odd number of digits!
+		if (solving_flag==0) return;//cipher isn't valid
 	}
 	str='';
-	//str='<style="font-family:monospace; font-size:17px;">';
 	limit=pair_line_limit;
 	numb_pairs=code_array.length-1;//final entry not a code pair
 	if (numb_pairs<limit)
@@ -397,744 +408,458 @@ function xlate() {
 	cnt=0;
 	pl='';
 	while (pos<numb_pairs ) {
-		str = str+code_array[pos]+' ';
-		//pl = pl+gran_key[code_array[pos]]+'  ';
-		ce=code_array[pos];
-		c = gran_key[ce];
-		//if ( ce==last_cell)
+		str = str+'<span data-tip="Position '+(pos+1)+'">'+code_array[pos]+'</span> ';
+		c = gran_key[code_array[pos]];
+		slot = '<span id="pt'+pos+'" class = "plain'+pos+'" data-tip="Position '+(pos+1)+'">'+c+'</span>';
 		if ( old_xlation[pos] != c){
-			old_xlation[pos]=c;	
-			pl = pl+'<font color="red"><span class = "plain'+pos+'">'+c+'&nbsp;&nbsp;</span></font>';					
-			//c = '<font color="red">'+c+'</font>';
+			old_xlation[pos]=c;
+			slot = '<font color="red">'+slot+'</font>';
 		}
-		else
-			pl = pl+'<span class = "plain'+pos+'">'+c+'&nbsp;&nbsp;</span>';
-		//pl = pl+c+'&nbsp;&nbsp;';
+		pl = pl+slot+'&nbsp;&nbsp;';
 		pos++;
 		cnt++;
 		if (cnt>=limit) {
-			//str=str+'\n'+pl+'\n';
 			str = str+'<br><font color="blue">'+pl+'</font><br>'
 			pl='';
 			cnt=0;
 			if (pos+pair_line_limit>numb_pairs)
-				limit = numb_pairs-pos;;
+				limit = numb_pairs-pos;
 		}
 	}
-	//document.ciphertext.cipher_place.value=str;
-	document.getElementById('outputblock').innerHTML=str;
+	document.getElementById('outputblock').innerHTML='<div style="display:inline-block; padding:10px; background:white;">'+str+'</div>';
+	selected_plaintext_pos = -1;
 }
-	
 
-function selectmouse(e)
-{
-  var fobj       = fire_fox ? e.target : event.srcElement;
-  if (fobj.className.slice(1)=="key") {
-    dobj = fobj;
-	cpos = symbols.indexOf(dobj.className.charAt(0));  
-	letter_selected=1;
-	//reset key
-	letterblock_setup();
-	c=dobj.className.charAt(0);	
-	s= '<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:red">'+c+'</span>';
-	document.getElementById(dobj.id).innerHTML= s;
-	//next 2 lines for debugging
-	//s = "you clicked on "+c;
-	//document.debug.output_area.value= s; 	
-    return false;
-  }
-  else if (fobj.className.slice(2)=="keyblock" && letter_selected) {
-	  keep_key_flag = 0;	  	  
-	  dobj = fobj;
-	  letter=symbols.charAt(cpos);
-	  if ( letter == '?') // query doesn't apply to key table, should click on plaintext for query
-	  	return
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-	  cell=dobj.className.slice(0,2);
-      update_undo();
-      document.getElementById('do_redo').disabled = true;                
-	  //update key array
-	  gran_key[ cell] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-	  hide_repeats(); //crib info no longer needed
-      //next 3 lines for debugging
-	  //s = "you put it in cell "+cell+"\n";
-	  //s = s+gran_key;
-	  //document.debug.output_area.value= s; 	
-      return false;
-  }
-  else if (fobj.className.slice(0,5)=="plain" && letter_selected) {
-	  keep_key_flag = 0;	  	  
-	  dobj = fobj;
-	  x = fobj.className.slice(5);
-	  letter=symbols.charAt(cpos);
-	  letter_selected=0;	  
-	  cell = code_array[ parseInt(x)];
-	  if ( letter == '?'){ // query, find fitting words 
-	  	get_fitting_words(x);
-	  	//reset letter block
-	  	letterblock_setup();
-	  	return;
-  	}
-    update_undo();
-    document.getElementById('do_redo').disabled = true;          
-	  
-	  //update key array
-	  gran_key[ cell] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-	  restore_keyblock();
-	  hide_repeats(); //crib info no longer needed
-      //next 3 lines for debugging
-	  //s = "you put it in cell "+cell+"\n";
-	  //s = s+gran_key;
-	  //document.debug.output_area.value= s; 	
-      return false;
-  }
-	  
+// yellow is already a frequency colour in the key table
+var SELECTION_COLOR = '#80d0ff';
+var selected_key_box_background = '';
+
+function key_cell_box(cell) {
+	return(document.getElementById(cell+'keymatrix'));
+}
+
+function clear_selection() {
+	if (selected_plaintext_pos != -1)
+		document.getElementById('pt'+selected_plaintext_pos).style.background = '';
+	if (selected_key_cell != '')
+		key_cell_box(selected_key_cell).style.background = selected_key_box_background;
+	selected_plaintext_pos = -1;
+	selected_key_cell = '';
+}
+
+function select_plaintext(pos) {
+	clear_selection();
+	selected_plaintext_pos = pos;
+	document.getElementById('pt'+pos).style.background = SELECTION_COLOR;
+}
+
+function select_key_cell(cell) {
+	clear_selection();
+	selected_key_cell = cell;
+	selected_key_box_background = key_cell_box(cell).style.background;
+	key_cell_box(cell).style.background = SELECTION_COLOR;
+}
+
+function type_letter(e) {
+	var letter,cell,pos;
+	if ((selected_plaintext_pos == -1 && selected_key_cell == '') || e.ctrlKey || e.altKey || e.metaKey)
+		return;
+	if (e.key == 'Escape') {
+		clear_selection();
+		return false;
+	}
+	letter = (e.key == 'Delete' || e.key == 'Backspace' || e.key == ' ') ? '-' : e.key.toLowerCase();
+	if (letter.length != 1 || symbols.indexOf(letter) == -1)
+		return;
+	if (letter == '?') {
+		if (selected_plaintext_pos == -1) // query doesn't apply to key table
+			return false;
+		pos = selected_plaintext_pos;
+		clear_selection();
+		get_fitting_words(pos);
+		return false;
+	}
+	cell = (selected_key_cell != '') ? selected_key_cell : code_array[selected_plaintext_pos];
+	clear_selection();
+	change_key(function() { enter_letter(cell, letter); });
+	hide_repeats();
+	return false;
+}
+document.onkeydown = type_letter;
+
+function selectmouse(e) {
+	var fobj = e.target;
+	if (fobj.className=="?key") {
+		clear_selection();
+		letter_selected=1;
+		fobj.style.color = 'red';
+		return false;
+	}
+	if (fobj.className.slice(0,5)=="plain" && letter_selected) {
+		letter_selected=0;
+		letterblock_setup();
+		get_fitting_words(fobj.className.slice(5));
+		return false;
+	}
+	if (fobj.className.slice(2)=="keyblock") {
+		letter_selected=0;
+		letterblock_setup();
+		select_key_cell(fobj.className.slice(0,2));
+		return false;
+	}
+	if (fobj.className.slice(0,5)=="plain") {
+		select_plaintext(parseInt(fobj.className.slice(5)));
+		return false;
+	}
+	clear_selection(); // otherwise typing in the cipher box would change the selected cell
 }
 document.onmousedown=selectmouse;
 
 function letterblock_setup() {
-	var s,i,c;
-	
-	s=''
-
-	for (i=0;i<symbols.length;i++) {
-		c = symbols.charAt(i);
-
-		s = s+'<span width="75" height="75" style="border: 2px solid white;background: white;"  >';
-		s=s+'&nbsp<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:blue">';
-		s=s+c+'</span> </span>';
-	}	
-	s=s+'<br>';	
-	document.getElementById('letterblock').innerHTML=s;	
-	last_cell='';
-
-}
-
-function keyblock_setup() {
-	var s,i,c;
-	
-	if (solving_flag){
-		restore_keyblock();
-		return;
-	}
-	
-	s='';
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	//digits across the top
-	for (i=0;i<8;i++) {
-			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-			s=s+'&nbsp<span width="75" height = "75" >';
-			s=s+digits.charAt(i)+'</span> </span>';
-	}		
-	s=s+'<br>';
-	for (i=0;i<8;i++) {
-		cr = digits.charAt(i);
-		//digit on the side
-		s = s+cr+'&nbsp';
-		//row of cells
-		for (j=0;j<8;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-			s=s+'-'+'</span> </span>';
-		}
-		s=s+'<br>';	
-	}	
-	s=s+'<br>';	
-	document.getElementById('keyblock').innerHTML=s;	
-
+	document.getElementById('letterblock').innerHTML = '<span class="?key" data-tip="Click, then click beneath a cipher pair to list the words that fit there" style="color:blue; cursor:pointer; border: 2px solid black; background:white; padding:0 6px;">?</span>';
 }
 
 function restore_keyblock() {
-	var s,i,c,co,v,i,j;
-	
-	s='';
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	//digits across the top
-	for (i=0;i<8;i++) {
-			s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-			s=s+'&nbsp<span width="75" height = "75" >';
-			s=s+digits.charAt(i)+'</span> </span>';
-	}		
-	s=s+'<br>';
-	for (i=0;i<8;i++) {
-		cr = digits.charAt(i);
-		//digit on the side
-		s = s+cr+'&nbsp';
-		//row of cells
-		for (j=0;j<8;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			v = gran_key[c];
-			if (freq[ c ]>=4)
-				co = 'white';
-			else if (freq[ c ]==3)
-				co = 'yellow';
-			else if (freq[ c ]==2)
-				co = 'pink';
-			else if (freq[ c ]==1)
-				co = 'orange';
-			else
-				co = 'silver'
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background:'+co+';"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-			s=s+v+'</span> </span>';
-		}
-		s=s+'&nbsp <br>';			
-	}	
-	s=s+'<br>';	
-	document.getElementById('keyblock').innerHTML=s;	
+	var s,i,j,c,co;
 
+	s='<span style="border: 2px solid silver;background: silver;"  >&nbsp<span></span> </span>';
+	//digits across the top
+	for (i=0;i<asize;i++)
+		s = s+'<span style="border: 2px solid silver;background: silver;"  >&nbsp<span>'+digits.charAt(i)+'</span> </span>';
+	s=s+'<br>';
+	for (i=0;i<asize;i++) {
+		//digit on the side
+		s = s+digits.charAt(i)+'&nbsp';
+		//row of cells
+		for (j=0;j<asize;j++) {
+			c = digits.charAt(i)+digits.charAt(j);
+			co = solving_flag ? freq_color(freq[c]) : 'white';
+			s = s+'<span id ="'+c+'keymatrix" class="'+c+'keyblock" style="border: 2px solid black;background:'+co+';color:blue">';
+			s=s+'&nbsp;'+gran_key[c]+' </span>';
+		}
+		s=s+'&nbsp; '+keyword_status(i+1)+'<br>';
+	}
+	s=s+'<div style="margin-top:8px;">&nbsp;&nbsp;Column 1: '+keyword_status(0)+'</div>';
+	document.getElementById('keyblock').innerHTML=s;
+	selected_key_cell = '';
+	show_keyword_list();
 }
 
-
 function start_over() {
-	keep_key_flag = 0;	  	
-	if (solving_flag==0) {
+	if (solving_flag==0)
 		code = document.ciphertext.cipher_place.value;
-	}
-	reset_key();
-	letterblock_setup()
-	keyblock_setup()
-	input_ok();
-	document.ciphertext.cipher_place.value=code;
-	solving_flag=0;
-}	
+	start_cipher(code);
+}
 
 function reset() {
-	do_erase = confirm("Erase the current cipher?")
-	if ( do_erase == true) {
-	  	keep_key_flag = 0;	  		
-		reset_key();
-		letterblock_setup()
-		keyblock_setup()
-		input_ok();
-		document.ciphertext.cipher_place.value='';
-		solving_flag=0;
-		crib_entered=0;
-		keyblock_setup();
-	}	
-}	
+	if (confirm("Erase the current cipher?"))
+		start_cipher('');
+}
+
+function start_cipher(ciphertext) {
+	solving_flag=0;
+	crib_entered=0;
+	letter_selected=0;
+	reset_key();
+	clear_undo();
+	open_keyword_line = -1;
+	hide_repeats();
+	letterblock_setup();
+	input_ok();
+	document.ciphertext.cipher_place.value=ciphertext;
+	fit_cipher_box();
+	restore_keyblock();
+}
+
+function remove_crib() {
+	for (var i=0;i<crib_cells.length;i++)
+		gran_key[crib_cells[i]] = '-';
+	crib_cells = [];
+}
+
+// a letter the solver enters stays in place when the crib moves
+function enter_letter(cell, letter) {
+	gran_key[cell] = letter;
+	crib_cells = crib_cells.filter(function(c) { return c != cell; });
+}
+
+function update_table() {
+	crib_cells = [];
+	crib_entered = 0;
+	hide_repeats();
+}
 
 function ck_crib_pos() {
-	//also set up gran_key and keyblock
-	//for speed, check consistency first
-	reset_key();
+	var i,c,pair,k,crib_letters = {};
 	numb_repeats=0;
 	for (i=0;i<cribtext.length;i++) {
 		c = cribtext.charAt(i);
-		pr =code_array[crib_pos+i];
-		k = gran_key[pr];
-		if ( k != '-' && k != c) {
-			/* for speed,only reset at end, if not found!
-			reset_key();
-			keyblock_setup();	
-			*/
+		if (c == '-')
+			continue;
+		pair = code_array[crib_pos+i];
+		k = (pair in crib_letters) ? crib_letters[pair] : gran_key[pair];
+		if (k != '-' && k != c)
 			return(0);
+		if (k != '-') numb_repeats++;
+		crib_letters[pair] = c;
+	}
+	for (pair in crib_letters) {
+		if (gran_key[pair] == '-') {
+			gran_key[pair] = crib_letters[pair];
+			crib_cells.push(pair);
 		}
-		if ( k != '-') numb_repeats++;
-		gran_key[code_array[crib_pos+i]]=c;
 	}
-	//it's consistent, update keyblock and screen
-	//keyblock_setup();
-	restore_keyblock();	
-	for (i=0;i<cribtext.length;i++) {
-		c = cribtext.charAt(i);
-		pr =code_array[crib_pos+i];
-        s= '<span width="75" height = "75" id ="'+pr+'keymatrix" class="'+pr+'keyblock" style="color:blue">';
-	    s=s+c+'</span>';
-	    document.getElementById(pr+'keymatrix').innerHTML= s;
-	}
-	return(1); //OK at crib_pos!
-}	
+	return(1);
+}
 
 function show_repeats() {
-		str = '<id = "crib_repeats" ><br>';
-		str +='<font color="blue"> There are '+numb_repeats+' repeated pairs at this crib position.</font><br>';
-	    document.getElementById('crib_repeats').innerHTML= str;	
+	document.getElementById('crib_repeats').innerHTML= '<font color="blue"> There are '+numb_repeats+' repeated pairs at this crib position.</font><br>';
 }
 
 function hide_repeats() {
-		str = '&nbsp <br>';	
-	    document.getElementById('crib_repeats').innerHTML= str;	
+	document.getElementById('crib_repeats').innerHTML= '&nbsp <br>';
 }
 
 function drag_right() {
-	if (crib_entered==0) {
-		drag_crib();
-		return;
-	}
-	not_found=1;	
-	crib_pos++;
-	if (crib_pos>=code_array.length-cribtext.length+1)
-		crib_pos=0;
-	while(crib_pos< code_array.length-cribtext.length+1) {
-		if ( ck_crib_pos() ) {
-			not_found=0;
-			break; // OK!
-		}
-		crib_pos++;
-	}
-	if ( not_found ){
-		reset_key();
-		//keyblock_setup();	
-		restore_keyblock();		
-	}	
-	else show_repeats();
-	//fill in plaintext
-	xlate();
+	move_crib(1);
 }
 
 function drag_left(){
-	if (crib_entered==0) {
+	move_crib(-1);
+}
+
+function move_crib(step) {
+	if (crib_entered==0)
 		drag_crib();
-		return;
-	}	
-	not_found=1;	
-	crib_pos--;
-	if (crib_pos<0)
-		crib_pos=code_array.length-cribtext.length;
-	while(crib_pos>=0) {
+	else
+		change_key(function() { place_crib(step); });
+}
+
+// Searches round the whole cipher, so dragging past either end wraps to the next position that fits
+function place_crib(step) {
+	var positions = code_array.length-cribtext.length; // final entry in code array not a cipher symbol
+	remove_crib();
+	for (var tries=0;tries<positions;tries++) {
+		crib_pos = (crib_pos+step+positions)%positions;
 		if ( ck_crib_pos() ) {
-			not_found=0;
-			break; // OK!
+			show_repeats();
+			return;
 		}
-		crib_pos--;
 	}
-	if ( not_found ){
-		reset_key();
-		//keyblock_setup();	
-		restore_keyblock();		
-	}	
-	else show_repeats();
-	//fill in plaintext
-	xlate();
+	hide_repeats();
 }
 
 function drag_crib() {
-	var crib= prompt('Enter crib');
-	if (crib==' ' || crib==null)
+	var crib = prompt('Enter crib');
+	if (crib == null)
 		return;
-	if (solving_flag){
-		ck=confirm('Include current key table?');
-		if (ck == true)
-			temp_save();
-		else
-			keep_key_flag = 0;
-	}
+	crib = crib.toLowerCase().replace(/[^a-z-]/g, ''); // - matches any letter
+	if (crib == '')
+		return;
 	if (solving_flag ==0) {
 		setup_code_pairs();
-		if (solving_flag==0) return;//odd number of digits!
+		if (solving_flag==0) return;//cipher isn't valid
 	}
-	cribtext='';
-	crib = crib.toLowerCase();	
-	for (i=0;i<crib.length;i++) {
-		c = crib.charAt(i);
-		if (symbols.indexOf(c) !=-1 ) {//allow '-' chars in crib!
-			cribtext = cribtext+c;
-		}
-	}
-	crib_pos=0;
-	not_found=1;
-	while(crib_pos< code_array.length-cribtext.length+1) {
-		if ( ck_crib_pos() ) {
-			not_found=0;
-			break; // OK!
-		}
-		crib_pos++;
-	}
-	if ( not_found ){
-		reset_key();
-		//keyblock_setup();	
-		restore_keyblock();
-	}
-	else {
-		show_repeats();
-    }
-	//fill in plaintext
-	xlate();
-	crib_entered=1;
+	change_key(function() {
+		remove_crib();
+		cribtext = crib;
+		crib_pos = -1;
+		crib_entered = 1;
+		place_crib(1);
+	});
 }
-
 
 function redirect() {
 	window.location="low_res.html";
 }
-
 function screen_check() {
 	if (screen.width <1000) {
 		redirect();
 	}
 	//make sure browser size is maximized
-	top.window.moveTo(0,0); 
-	if (!fire_fox) 
+	top.window.moveTo(0,0);
+	if (!fire_fox)
 	    top.window.resizeTo(screen.availWidth,screen.availHeight);
-	else if (document.layers || document.getElementById){ 
-	   if (top.window.outerHeight < screen.availHeight || top.window.outerWidth < 
+	else if (document.layers || document.getElementById){
+	   if (top.window.outerHeight < screen.availHeight || top.window.outerWidth <
 			screen.availWidth) {
-	      top.window.outerHeight = top.screen.availHeight; 
-	      top.window.outerWidth = top.screen.availWidth; 
-	   } 
-	} 
-}
-
-
-function close_table() {
-    str = '<INPUT id="do_undo" type=button value="undo" onclick= do_undo() > <br><br>';
-    str += '<INPUT id="do_redo" type=button value="redo" disabled onclick= do_redo() > <br><br>';
-
-	str+='<br><INPUT onclick=start_over(); type=button value="start over" ><br>'
-	str += '<INPUT onclick=reset(); type=button value="erase cipher" ><br>'
-    /*
-	str += '<INPUT onclick=save_keys(); type=button value="save current key" > <br>'
-	str += '<INPUT onclick=restore_keys(); type=button value="restore saved key" ><br>';
-	*/
-	//str='<br><INPUT onclick=start_over(); type=button value="start over" ><br><br><br>';
-	//str += '<INPUT onclick=reset(); type=button value="erase cipher" ><br><br><br>';
-	str += '<br><INPUT onclick=onclick=open_table(); type=button value="Show possible keywords" >';
-
-	document.getElementById('button_actions').innerHTML= str;
-	filtered_words=[];
-}
-
-function ck_fit(w) {
-	for (var i=0;i<asize;i++) {
-		c = partial_key.charAt(i);
-		c1 = key_word[w].charAt(i);
-		if ( c != '-' && c != c1)
-			return(0);
-	}
-	return(1);
-}
-
-function insert_into_keyblock(c,pr) {
-	s= '<span width="75" height = "75" id ="'+pr+'keymatrix" class="'+pr+'keyblock" style="color:blue">';
-	s=s+c+'</span>';
-	document.getElementById(pr+'keymatrix').innerHTML= s;
-}
-
-function show_choice() {
-	pos = document.getElementById('wordlist')
-	//alert(pos.options[pos.selectedIndex].text);
-	newkey = pos.options[pos.selectedIndex].text
-	if (key_selected==0) // vertical
-		for (i=1;i<=asize;i++) {
-			gran_key[ i+'1' ]=newkey.charAt(i-1);
-			insert_into_keyblock(newkey.charAt(i-1),i+'1');
-		}
-	else {
-		str=String(key_selected);
-		for (i=1;i<=asize;i++) {
-			gran_key[ str+i ]= newkey.charAt(i-1);	
-			insert_into_keyblock(newkey.charAt(i-1),str+i);
-		}			
-	}
-	last_cell='';
-	inserting_word_flag=1;
-	xlate();
-	inserting_word_flag=0;
-}
-
-function undo_key() {
-	var x;
-	//debug
-	/*
-	alert('undo');
-	s = backup_key;
-	document.debug.output_area.value= s; 
-	*/
-	for (x in backup_key)
-	 gran_key[x]=backup_key[x];
-	if (key_selected==0) // vertical
-		for (i=1;i<=asize;i++) {
-			insert_into_keyblock(gran_key[i+'1'],i+'1');
-		}
-	else {
-		str=String(key_selected);
-		for (i=1;i<=asize;i++) {
-			insert_into_keyblock(gran_key[str+i],str+i);
-		}			
-	}	 
-	xlate();
-}
-
-function show_filtered_words() {
-	var x;
-	if ( filtered_words.length==0) {
-		alert("No words in list!");
-		return;
-	}
-	for (x in gran_key)
-	 backup_key[x]=gran_key[x];
-	//debug
-	/*
-	alert("backup key");
-	s = backup_key;
-	document.debug.output_area.value= s; 	
-	*/
-	alts=["even","odd"];
-	state=asize+1;
-	str= '<SELECT  size="'+state+'" id="wordlist">';
-	state=0;
-	str += '<OPTION class="'+alts[state]+'" selected>'+filtered_words[0];	
-	state=1;
-	for (var i=1;i<filtered_words.length;i++) {
-		str += '<OPTION class="'+alts[state]+'">'+filtered_words[i];
-		state ^=1 ;
-	}		
-	str += '</select><br><input type="button" value="Insert in Key Table" onclick="show_choice()">'
-	str += '<input type="button" value="Undo" onclick=undo_key()>';	
-	str += '<br><input type="button" value="Close" onclick=close_table()>';
-	document.getElementById('button_actions').innerHTML= str;
-}
-	
-		
-
-function get_key_selection() {
-	pos = document.getElementById('keyselect')
-	key_selected = pos.selectedIndex;
-	//get current partial key from gran_key array
-	partial_key = ''
-	if (key_selected==0) // vertical
-		for (i=1;i<=asize;i++)
-			partial_key += gran_key[ i+'1' ];
-	else {
-		s=String(key_selected);
-		for (i=1;i<=asize;i++) 
-			partial_key += gran_key[ s+i ];	
-	}
-	//alert(pos.options[pos.selectedIndex].text);
-	//alert(partial_key);
-	// find the words that fit
-	filtered_words= [];
-	for (var i=0;i<key_word.length;i++){
-		if ( ck_fit(i) )
-			filtered_words[ filtered_words.length] = key_word[i];
-	}
-	str = "There are "+filtered_words.length+" fitting words. Want them displayed so you can select one?";
-	var show_keys=confirm(str);
-	if ( show_keys==true)
-		show_filtered_words();
-}	
-
-
-
-function open_table() {
-	alts=["even","odd"];
-	state=asize+1;
-	str= 'Select key position:<br><SELECT  size="'+state+'" onchange=get_key_selection() id="keyselect">';
-	state=0;
-	str +='<OPTION class="'+alts[state]+'">vertical';
-	state =1;
-	for (i=1;i<=asize;i++) {
-		str += '<OPTION class="'+alts[state]+'">horizontal '+i;
-		state ^=1 ;
-	}
-	str +='</select>';
-	str += '<br><input type="button" value="Cancel" onclick=close_table()>';
-	document.getElementById('button_actions').innerHTML= str;
-}
-
-function temp_save(){
-	var v;
-	
-	keep_key_flag = 1;
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		temp_key[ digits.charAt(i)+digits.charAt(j) ] = gran_key[ digits.charAt(i)+digits.charAt(j) ];
+	      top.window.outerHeight = top.screen.availHeight;
+	      top.window.outerWidth = top.screen.availWidth;
+	   }
 	}
 }
-
-
-function save_keys() {
-
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		saved_gran_key[ digits.charAt(i)+digits.charAt(j) ] = gran_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-
-	alert("Key saved");
-}	
-
-
-function restore_keys() {
-	do_restore = confirm("Restore saved key?")
-	
-	if ( do_restore == true) {
-	  	keep_key_flag = 0;	  		
-		for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-			gran_key[ digits.charAt(i)+digits.charAt(j) ] = saved_gran_key[ digits.charAt(i)+digits.charAt(j) ];
-		}
-		xlate();
-		restore_keyblock();		
-	}
-}	
 
 function save_to_disk(){
-	var i,j, str;
-	
-		if (typeof(localStorage) == 'undefined' ) {
+	if (typeof(localStorage) == 'undefined' ) {
 		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
-	} 
-	else {
-		try {
-			localStorage.setItem("grandpre.cipher", data); //saves to the database, “key”, “value”
-		} catch (e) {
-			if (e == QUOTA_EXCEEDED_ERR) {
-			alert('Quota exceeded!'); //data wasn’t successfully saved due to quota exceed so throw an error
-			}
-		}
+		return;
 	}
-	str = '';
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
+	if (solving_flag==0 || !data) {
+		alert('No cipher to save. Enter a cipher and start solving first.');
+		return;
+	}
+	var str = '';
+	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++)
 		str += gran_key[ digits.charAt(i)+digits.charAt(j) ];
+	try {
+		localStorage.setItem("grandpre.cipher", data);
+		localStorage.setItem("grandpre.key", str);
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
 	}
-	localStorage.setItem("grandpre.key", str);
 	alert("Work saved on disk");
-
 }
 
 function get_from_disk(){
-	var s,i,j,k;
-
-	
-	data = localStorage.getItem("grandpre.cipher");
-	if (data == undefined){
+	var saved_cipher = localStorage.getItem("grandpre.cipher");
+	var saved_key = localStorage.getItem("grandpre.key");
+	// older versions could save the literal string "undefined" before any cipher was entered
+	if (saved_cipher == null || saved_cipher == 'undefined'){
 		alert("No cipher stored");
-		return
+		return;
 	}
-	keep_key_flag = 0;		
-	reset_key();
-	letterblock_setup()
-	keyblock_setup()
-	input_ok();
-	document.ciphertext.cipher_place.value=data;
-	solving_flag=0;
-	crib_entered=0;
-	keyblock_setup()		
-	start_over();
+	start_cipher(saved_cipher);
 	xlate();
-	s = localStorage.getItem("grandpre.key");
-	k=0;
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		gran_key[ digits.charAt(i)+digits.charAt(j) ] = s.charAt(k);
-		k++;
+	if (saved_key == null || saved_key.length != asize*asize) {
+		alert("The saved key is missing or damaged. The cipher was loaded with a blank key.");
+		return;
 	}
+	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++)
+		gran_key[ digits.charAt(i)+digits.charAt(j) ] = saved_key.charAt(i*asize+j);
 	xlate();
-	restore_keyblock();		
-
+	restore_keyblock();
 }
 
 function clear_disk(){
-
 	localStorage.removeItem("grandpre.cipher");
-	localStorage.removeItem("grandpre.key");	
+	localStorage.removeItem("grandpre.key");
 	alert("work cleared from disk");
 }
 
+var tooltip_timer;
+
+// a delay keeps tooltips from flashing up as the cursor passes over the buttons
+function schedule_tooltip(e) {
+	var button = e.target;
+	var tip = button.getAttribute('data-tip');
+	hide_tooltip();
+	if (!tip) return;
+	tooltip_timer = setTimeout(function() {
+		var tooltip = document.getElementById('tooltip');
+		var box = button.getBoundingClientRect();
+		tooltip.textContent = tip;
+		tooltip.style.left = (box.left + window.scrollX) + 'px';
+		tooltip.style.top = (box.bottom + window.scrollY + 6) + 'px';
+		tooltip.style.visibility = 'visible';
+	}, 800);
+}
+
+function hide_tooltip() {
+	clearTimeout(tooltip_timer);
+	document.getElementById('tooltip').style.visibility = 'hidden';
+}
+
+document.addEventListener('mouseover', schedule_tooltip);
+document.addEventListener('mousedown', hide_tooltip);
+
 // undo and redo routines and variables
 
-var undo_array = [];
-var redo_array = [];
-var undo_index = 0;
-var redo_index = 0;
+var undo_stack = [];
+var redo_stack = [];
+
+// The crib is saved with the key, so that after an undo its letters still move with it
+function solving_state() {
+	return(JSON.stringify({key:gran_key, crib_cells:crib_cells, crib_pos:crib_pos, cribtext:cribtext, crib_entered:crib_entered}));
+}
+
+function restore_state(saved) {
+	var state = JSON.parse(saved);
+	gran_key = state.key;
+	crib_cells = state.crib_cells;
+	crib_pos = state.crib_pos;
+	cribtext = state.cribtext;
+	crib_entered = state.crib_entered;
+}
+
+// Every change to the key while solving goes through here, so that it can be undone
+function change_key(change) {
+	var state = solving_state();
+	var key = JSON.stringify(gran_key);
+	change();
+	if (JSON.stringify(gran_key) != key) {
+		undo_stack.push(state);
+		redo_stack = [];
+	}
+	show_key();
+}
+
+function show_key() {
+	xlate();
+	restore_keyblock();
+	show_undo_buttons();
+}
+
+function step_history(from, to) {
+	to.push(solving_state());
+	restore_state(from.pop());
+	if (!document.getElementById('wordlist')) // leave the word list open so another word can be tried
+		hide_repeats();
+	show_key();
+}
 
 function do_undo(){
-    var i,j;
-
-    if (undo_index == 0) return;
-    redo_array[redo_index] = [];
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		redo_array[redo_index][ digits.charAt(i)+digits.charAt(j) ] = gran_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-    redo_index++;
-    undo_index--;  
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		 gran_key[ digits.charAt(i)+digits.charAt(j) ] = undo_array[undo_index][ digits.charAt(i)+digits.charAt(j) ] ;
-	}
-    document.getElementById('do_redo').disabled = false;
-    keep_key_flag = 0;		
-	xlate();
-	restore_keyblock();		
+	step_history(undo_stack, redo_stack);
 }
 
 function do_redo(){
-    var i,j;
-    
-    if (redo_index == 0)
-        return;
-    redo_index--;
-    undo_index++;
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		 gran_key[ digits.charAt(i)+digits.charAt(j) ] = redo_array[redo_index][ digits.charAt(i)+digits.charAt(j) ] ;
-	}
-	keep_key_flag = 0;		    
-	xlate();
-	restore_keyblock();		
+	step_history(redo_stack, undo_stack);
 }
 
-function update_undo(){
-    var i,j;
-
-    undo_array[undo_index] = [];
-	for (var i=0;i<asize;i++) for (var j=0;j<asize;j++) {
-		undo_array[undo_index][ digits.charAt(i)+digits.charAt(j) ] = gran_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-    undo_index++;
-    redo_index = 0;
-
+function clear_undo() {
+	undo_stack = [];
+	redo_stack = [];
+	show_undo_buttons();
 }
 
-onload = function() {
-
-    document.getElementById("do_undo").addEventListener("click", do_undo);        
-    document.getElementById("do_redo").addEventListener("click", do_redo);            
-    
+function show_undo_buttons() {
+	document.getElementById('undo_button').disabled = undo_stack.length == 0;
+	document.getElementById('redo_button').disabled = redo_stack.length == 0;
 }
-
 
 </script>
 <style type="text/css">
 option.even {background-color:#909090;color:#ffffff;}
 option.odd {background-color:#999999;color:#00008b;}
 select {width:150px; font-family:monospace;}
+.keyword_count {height:18px; padding:0 6px; font-size:13px; vertical-align:top;}
+.keyword_status {font-family:sans-serif; font-size:13px;}
+.keyword {cursor:pointer;}
+.keyword:hover {background:#80d0ff;}
 </style>
 
 </HEAD>
 <BODY bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" data-tip="Show the name and version of this worksheet" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Grandpre Worksheet</b><br>
+Version 2.0 (THE BRUIN, December 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><span style="font-weight:bold;">Grandpre Worksheet</span></center><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 17px; height:200px; margin-right:100px; padding: 10px; cursor: crosshair; background:white;">
-Ciphertext: (Type or paste cipher into this box)<BR>
-<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>
+style="font-family:monospace; font-size: 17px; margin-right:50px; cursor: crosshair;">
 </div>
 </form>
-Click on one of the blue symbols below , then click on a cell in the key table or beneath a cipher pair in the box above.
-(? symbol for possible words) <BR>
-<!-- mark off space for letter block -->
-<div id="letterblock" class="letter_block"
-style="font-family:monospace; font-size: 17px; cursor: crosshair; border: 3px ridge black; 
-	margin-right:20px; padding:10px">
+Click a cell in the key table or beneath a cipher pair, then type a letter. Delete, Backspace, hyphen or Space clears it; Esc cancels the selection.<BR>
+For possible words, click beneath a cipher pair and type ?, or click the ? below and then click beneath a cipher pair.<BR>
+<!-- mark off space for the possible words query -->
+<div id="letterblock" style="font-family:monospace; font-size: 17px; margin-top:6px;">
 </div>
 <BR>
-Key Table:<br>
+Key Table: <b style="margin-left:30px;">Frequency Legend:</b> <span id="freq_legend"></span><br>
 <!-- mark off space for key block -->
 <div id="keyblock" class="key_block"
 style="font-family:monospace; font-size: 17px; cursor: crosshair; float:left;
@@ -1144,61 +869,46 @@ style="font-family:monospace; font-size: 17px; cursor: crosshair; float:left;
 <!-- container for buttons -->
 <div id="button_actions"
 style="float:left; margin-left:50px; margin-top:10px;">
-<INPUT id="do_undo" type=button value="undo" > <br><br>
-<INPUT id="do_redo" type=button value="redo" disabled > <br><br>
-
-
-<INPUT onclick=start_over(); type=button value="start over" >
+<INPUT id="undo_button" onclick=do_undo(); type=button value="undo" data-tip="Take back the last change to the key table: a letter, a word or a crib move" disabled >
+<INPUT id="redo_button" onclick=do_redo(); type=button value="redo" data-tip="Put back the change that was last undone" disabled > <br><br>
+<INPUT onclick=start_over(); type=button value="start over" data-tip="Clear the key table, keeping the ciphertext so it can be edited" >
 <br>
-<INPUT onclick=reset(); type=button value="erase cipher" ><br>
-<!--
-<INPUT onclick=save_keys(); type=button value="save current key" > <br>
-<INPUT onclick=restore_keys(); type=button value="restore saved key" ><br>
--->
-<br><br>
-<INPUT onclick=open_table(); type=button value="Show possible keywords" >
-</div>
+<INPUT onclick=reset(); type=button value="erase cipher" data-tip="Erase the ciphertext and the key table to start a new cipher" ><br>
 
 <!-- container for crib dragging -->
-<div id="cribblock"
-style="float:left; margin-left:50px; margin-top:30px;">
-<INPUT onclick=drag_crib(); type=button value="Enter a crib" >
+<div id="cribblock" style="margin-top:18px;">
+<INPUT onclick=drag_crib(); type=button value="Enter a crib" data-tip="Enter a probable word, with - for any unknown letter; it is placed at the first position that fits the letters already in the key table" >
+<INPUT onclick=update_table(); type=button value="Update table" data-tip="Keep the placed crib's letters in the key table; later cribs must fit around them" >
 <br>
-<INPUT onclick=drag_left(); type=button value="<- (crib left)" >
-<INPUT onclick=drag_right(); type=button value="(crib right) ->" >
+<INPUT onclick=drag_left(); type=button value="<- (crib left)" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick=drag_right(); type=button value="(crib right) ->" data-tip="Move the crib to the next position that fits" >
 <br>
 	<span id="crib_repeats">
-&nbsp <br>	
-
 	</span>
-<br><b>Frequency Legend:</b> <br><br>
-<span id="freq_legend">
-</span>
-	
 </div>
+</div>
+
+<div id="keyword_list" style="clear:left;"></div>
 
 <!--- local storage buttons ---->
 <div style = "clear:left;">
-<INPUT onclick=save_to_disk(); type=button value="save work to disk" >
-<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >
-<INPUT onclick=clear_disk(); type=button value="clear work from disk" >
+<INPUT onclick=save_to_disk(); type=button value="save work to disk" data-tip="Save the ciphertext and key table in this browser, replacing any earlier save" >
+<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" data-tip="Reload the ciphertext and key table last saved in this browser" >
+<INPUT onclick=clear_disk(); type=button value="clear work from disk" data-tip="Delete the saved work from this browser" >
 </div>
+<div style="margin-top:6px;">
+<INPUT onclick="document.getElementById('word_list_file').click();" type=button value="Load word list" data-tip="Choose a text file of words, separated by spaces or line breaks, to use instead of the current word list" >
+<input type="file" id="word_list_file" style="display:none;" onchange="if (this.files.length) load_word_list(this.files[0]); this.value='';">
+<span id="word_list_name"></span>
+</div>
+<div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 
 <script type="text/javascript">
 screen_check();
-reset_key();
-letterblock_setup()
-keyblock_setup()
-freq_color_display()
-trie_initialize();
+start_cipher('');
+freq_color_display();
+use_word_list(word_list, 'bigword.js');
 </script>
-
-
-<!--
-<Form name=debug>
-output: <BR><TEXTAREA id=output_place styLe="font-family:monospace" name=output_area rows=2 cols=90></TEXTAREA><BR>
-</Form>
--->
 
 </BODY>
 </HTML>
