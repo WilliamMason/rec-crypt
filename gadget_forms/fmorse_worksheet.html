@@ -156,7 +156,10 @@ var fire_fox=!document.all;
 var dobj, solving_flag =0;
 var asize = 5;
 var line_len = 90;
-var line_limit;
+var displayed_letters_per_line;
+var LABEL_WIDTH = 4;
+var GROUP_WIDTH = 9;
+var GROUP_GAP = 3;
 var last_cell;
 var old_xlation;
 
@@ -358,66 +361,99 @@ function setup_code() {
     undo_index = redo_index = 0;
 }
 
+function get_letters_per_line() {
+	var block = document.getElementById('outputblock');
+	var style = getComputedStyle(block);
+	var probe = document.createElement('span');
+	var char_width, available_chars, groups;
+
+	probe.style.cssText = 'position:absolute; visibility:hidden; white-space:pre;';
+	probe.textContent = '0'.repeat(100);
+	block.appendChild(probe);
+	char_width = probe.getBoundingClientRect().width / 100;
+	block.removeChild(probe);
+
+	available_chars = Math.floor((block.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / char_width);
+	groups = Math.max(1, Math.floor((available_chars - LABEL_WIDTH + GROUP_GAP) / (GROUP_WIDTH + GROUP_GAP)));
+	return 5 * groups;
+}
+
+function place_plaintext(plaintext, top_work, bot_work) {
+	var placed = [];
+	var p_index = 0;
+	var letter_start = 0;
+	var e, ch, html, cipher_index;
+
+	for (e=0;e<top_work.length;e++) {
+		if (top_work[e] == 'x' || e == top_work.length-1) {
+			ch = plaintext[p_index++];
+			if (ch != ' ') {
+				if (old_xlation[e] != bot_work[e]) {
+					old_xlation[e] = bot_work[e];
+					html = '<font color="red">'+ch+'</font>';
+				}
+				else
+					html = ch;
+				cipher_index = Math.floor(letter_start/3);
+				if (placed[cipher_index] === undefined) placed[cipher_index] = [];
+				placed[cipher_index].push(html);
+			}
+			letter_start = e+1;
+		}
+	}
+	return placed;
+}
+
+function format_row(row_start, letters_per_line, top_work, placed, show_morse) {
+	var width = LABEL_WIDTH + (letters_per_line/5)*(GROUP_WIDTH+GROUP_GAP) - GROUP_GAP;
+	var rows = [];
+	var li, i, r, col, n, out;
+
+	for (r=0;r<6;r++) {
+		rows[r] = [];
+		for (col=0;col<width;col++) rows[r][col] = ' ';
+	}
+	'CT: '.split('').forEach(function(c, n){ rows[0][n] = c; });
+	'PT: '.split('').forEach(function(c, n){ rows[4][n] = c; });
+
+	for (li=0;li<letters_per_line && row_start+li<code_array.length;li++) {
+		i = row_start+li;
+		col = LABEL_WIDTH + Math.floor(li/5)*(GROUP_WIDTH+GROUP_GAP) + (li%5)*2;
+		rows[0][col] = code_array[i];
+		for (r=0;r<3;r++) rows[1+r][col] = top_work[3*i+r];
+		if (placed[i] !== undefined)
+			placed[i].forEach(function(html, n){ rows[4+n][col] = html; });
+	}
+
+	out = rows[0].join('').replace(/\s+$/, '') + '\n';
+	if (show_morse)
+		for (r=1;r<4;r++) out += rows[r].join('').replace(/\s+$/, '') + '\n';
+	out += '<font color="blue">' + rows[4].join('').replace(/\s+$/, '') + '</font>\n';
+	if (rows[5].join('').trim() != '')
+		out += '<font color="blue">' + rows[5].join('').replace(/\s+$/, '') + '</font>\n';
+	return out + '\n';
+}
+
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_chars;
-    var plaintext,top_work,bot_work,mid_work,result,w1,w2,w3;
-    var flag,i;
-  var p_index;
-    
+	var result, plaintext, top_work, bot_work, placed, show_morse;
+	var row_start, str;
+
 	if (solving_flag ==0) {
 		setup_code();
 		if (solving_flag==0) return;
 	}
-    result = get_decrypt();
-    plaintext = result[0];
-    top_work = result[1];
-    bot_work = result[2]; // for keeping track of which plaintext letters are new.
-    flag = document.getElementById('show_work').checked;
-	str='';
-	//str='<style="font-family:monospace; font-size:15px;">';
-	limit=line_limit;
-	numb_chars=code_array.length;
-	if (numb_chars<limit)
-		limit = numb_chars;
-	pos=0;
-	cnt=0;
-	pl='';
-	p_index = 0;
-    w1='';
-	while (pos<numb_chars ) {
-		str = str+'&nbsp;'+code_array[pos]+'&nbsp;';
-        for (i=0;i<3;i++){
-            w1 += top_work[3*pos+i];
-            if (top_work[3*pos+i] == 'x' || 3*pos+i == top_work.length-1){
-              if ( plaintext[p_index] == ' '){
-                pl += '&nbsp;';
-                p_index++;
-              }
-              else if (old_xlation[3*pos+i] != bot_work[3*pos+i]){
-                old_xlation[3*pos+i] = bot_work[3*pos+i];
-                pl += '<font color="red">'+plaintext[p_index++]+'</font>';
-              }
-              else
-                pl += plaintext[p_index++]
-            }
-            else
-              pl += '&nbsp;';
-        }
-		pos++;
-		cnt++;
-		if (cnt>=limit) {
-            str += '<br>';
-            if (flag)
-                str += w1+'<br>';
-            str += '<font color="blue">'+pl+'</font><br>'
-    		pl='';
-            w1='';
-			cnt=0;
-			if (pos+line_limit>numb_chars)
-				limit = numb_chars-pos;;
-		}
-	}
-	document.getElementById('outputblock').innerHTML=str;
+	result = get_decrypt();
+	plaintext = result[0];
+	top_work = result[1];
+	bot_work = result[2]; // for keeping track of which plaintext letters are new.
+	show_morse = document.getElementById('show_work').checked;
+	placed = place_plaintext(plaintext, top_work, bot_work);
+	displayed_letters_per_line = get_letters_per_line();
+
+	str = '';
+	for (row_start=0;row_start<code_array.length;row_start+=displayed_letters_per_line)
+		str += format_row(row_start, displayed_letters_per_line, top_work, placed, show_morse);
+	document.getElementById('outputblock').innerHTML = '<div style="white-space:pre;">' + str + '</div>';
 }
 
 function selectmouse(e){
@@ -640,9 +676,6 @@ function set_original_buttons() {
     str += '<br><br><INPUT onclick=drag_crib(); type=button value="Enter a crib" >';
     str += '<INPUT onclick=drag_left(); type=button value="<- (crib left)" ><INPUT onclick=drag_right(); type=button value="(crib right) ->" >';
     str += '<br><br><INPUT onclick=display_plain(); type=button value="Get plaintext using current key" >';
-    str += '<br><br>Cipher letters per line: 30 <input type="radio" name="r_buttons" id = "button30" checked onclick ="set_30()">&nbsp;&nbsp;';
-    str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';    
-    str += '40 <input type="radio" name="r_buttons" id = "button40" onclick ="set_40()">';
 
 	document.getElementById('button_actions').innerHTML= str;
 }
@@ -677,16 +710,6 @@ function checkEnter(e){ //e is event object passed from function invocation by e
 //return true
 }
 
-function set_30(){
-line_limit = 30;
-xlate();
-}
-
-function set_40(){
-line_limit = 40;
-xlate();
-}
-
 function setup_display(){
 	var s;
 	
@@ -696,11 +719,6 @@ function setup_display(){
     s += '</span><input type="checkbox" id = "show_work" onclick="xlate()" checked > Show Morse code';
     s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
     s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-/*
-    s += 'Cipher letters per line: 30 <input type="radio" name="r_buttons" id = "button30" checked onclick ="set_30()">&nbsp;&nbsp;';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';    
-    s += '40 <input type="radio" name="r_buttons" id = "button40" onclick ="set_40()">';
-*/
 	document.getElementById('key_lenblock').innerHTML=s;
 	document.getElementById('caption1').style.display="block";
 	document.getElementById('caption2').style.display="block";
@@ -708,15 +726,6 @@ function setup_display(){
 	document.getElementById('letterblock').style.display="block";
     document.getElementById('button_actions').style.display="block";
     initialize_morse_code()
-    if (screen.width < 1050){
-        line_limit = 30;
-        document.getElementById('button30').checked = true;
-    }
-    else {
-        line_limit = 40;
-        document.getElementById('button40').checked = true;
-    }
-    
     //xlate();
 	
 }
@@ -1045,7 +1054,7 @@ function drag_right(){
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 15px; height:200px; margin-right:100px; padding: 10px; background:white;">
+style="overflow:auto; resize:horizontal; font-family:monospace; font-size: 15px; width:900px; max-width:calc(100% - 40px); padding: 10px; background:white;">
 Paste ciphertext in box below.
 <br><br>
 Ciphertext: <BR>
@@ -1107,6 +1116,10 @@ letterblock_setup();
 keyblock_setup();
 set_original_buttons();
 setup_display();
+new ResizeObserver(function() {
+	if (solving_flag == 1 && get_letters_per_line() != displayed_letters_per_line)
+		xlate();
+}).observe(document.getElementById('outputblock'));
 </script>
 
 
