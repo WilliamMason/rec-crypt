@@ -152,15 +152,16 @@ var digits="0123456789";
 var wdigits="?.-x"; // put in ? for (index = -1) +1, =0, slot to show nothing entered yet
 var letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ-";
 val_letter_selected=0;
-var fire_fox=!document.all;
-var dobj, solving_flag =0;
+var solving_flag =0;
 var asize = 5;
 var line_len = 90;
-var line_limit;
-var last_cell;
+var displayed_letters_per_line;
+var LABEL_WIDTH = 4;
+var GROUP_WIDTH = 9;
+var GROUP_GAP = 3;
 var old_xlation;
 
-var  crib, crib_triplet_index, mcode_crib,crib_pattern, crib_right_remainder;
+var  crib, crib_triplet_index, mcode_crib, effective_crib, crib_pattern, crib_right_remainder;
 var crib_symbols = 'abcdefghijklmnopqrstuvwxyz ';
 var crib_entered = 0;
 
@@ -358,148 +359,177 @@ function setup_code() {
     undo_index = redo_index = 0;
 }
 
+function get_letters_per_line() {
+	var block = document.getElementById('outputblock');
+	var style = getComputedStyle(block);
+	var probe = document.createElement('span');
+	var char_width, available_chars, groups;
+
+	probe.style.cssText = 'position:absolute; visibility:hidden; white-space:pre;';
+	probe.textContent = '0'.repeat(100);
+	block.appendChild(probe);
+	char_width = probe.getBoundingClientRect().width / 100;
+	block.removeChild(probe);
+
+	available_chars = Math.floor((block.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) / char_width);
+	groups = Math.max(1, Math.floor((available_chars - LABEL_WIDTH + GROUP_GAP) / (GROUP_WIDTH + GROUP_GAP)));
+	return 5 * groups;
+}
+
+function place_plaintext(plaintext, top_work, bot_work) {
+	var placed = [];
+	var p_index = 0;
+	var letter_start = 0;
+	var e, ch, html, cipher_index;
+
+	for (e=0;e<top_work.length;e++) {
+		if (top_work[e] == 'x' || e == top_work.length-1) {
+			ch = plaintext[p_index++];
+			if (ch != ' ') {
+				if (old_xlation[e] != bot_work[e]) {
+					old_xlation[e] = bot_work[e];
+					html = '<font color="red">'+ch+'</font>';
+				}
+				else
+					html = ch;
+				cipher_index = Math.floor(letter_start/3);
+				if (placed[cipher_index] === undefined) placed[cipher_index] = [];
+				placed[cipher_index].push(html);
+			}
+			letter_start = e+1;
+		}
+	}
+	return placed;
+}
+
+function format_row(row_start, letters_per_line, top_work, placed, show_morse) {
+	var width = LABEL_WIDTH + (letters_per_line/5)*(GROUP_WIDTH+GROUP_GAP) - GROUP_GAP;
+	var rows = [];
+	var li, i, r, col, n, out;
+
+	for (r=0;r<6;r++) {
+		rows[r] = [];
+		for (col=0;col<width;col++) rows[r][col] = ' ';
+	}
+	'CT: '.split('').forEach(function(c, n){ rows[0][n] = c; });
+	'PT: '.split('').forEach(function(c, n){ rows[4][n] = c; });
+
+	for (li=0;li<letters_per_line && row_start+li<code_array.length;li++) {
+		i = row_start+li;
+		col = LABEL_WIDTH + Math.floor(li/5)*(GROUP_WIDTH+GROUP_GAP) + (li%5)*2;
+		rows[0][col] = code_array[i];
+		for (r=0;r<3;r++) rows[1+r][col] = top_work[3*i+r];
+		if (placed[i] !== undefined)
+			placed[i].forEach(function(html, n){ rows[4+n][col] = html; });
+	}
+
+	out = rows[0].join('').replace(/\s+$/, '') + '\n';
+	if (show_morse)
+		for (r=1;r<4;r++) out += rows[r].join('').replace(/\s+$/, '') + '\n';
+	out += '<font color="blue">' + rows[4].join('').replace(/\s+$/, '') + '</font>\n';
+	if (rows[5].join('').trim() != '')
+		out += '<font color="blue">' + rows[5].join('').replace(/\s+$/, '') + '</font>\n';
+	return out + '\n';
+}
+
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_chars;
-    var plaintext,top_work,bot_work,mid_work,result,w1,w2,w3;
-    var flag,i;
-  var p_index;
-    
+	var result, plaintext, top_work, bot_work, placed, show_morse;
+	var row_start, str;
+
 	if (solving_flag ==0) {
 		setup_code();
 		if (solving_flag==0) return;
 	}
-    result = get_decrypt();
-    plaintext = result[0];
-    top_work = result[1];
-    bot_work = result[2]; // for keeping track of which plaintext letters are new.
-    flag = document.getElementById('show_work').checked;
-	str='';
-	//str='<style="font-family:monospace; font-size:15px;">';
-	limit=line_limit;
-	numb_chars=code_array.length;
-	if (numb_chars<limit)
-		limit = numb_chars;
-	pos=0;
-	cnt=0;
-	pl='';
-	p_index = 0;
-    w1='';
-	while (pos<numb_chars ) {
-		str = str+'&nbsp;'+code_array[pos]+'&nbsp;';
-        for (i=0;i<3;i++){
-            w1 += top_work[3*pos+i];
-            if (top_work[3*pos+i] == 'x' || 3*pos+i == top_work.length-1){
-              if ( plaintext[p_index] == ' '){
-                pl += '&nbsp;';
-                p_index++;
-              }
-              else if (old_xlation[3*pos+i] != bot_work[3*pos+i]){
-                old_xlation[3*pos+i] = bot_work[3*pos+i];
-                pl += '<font color="red">'+plaintext[p_index++]+'</font>';
-              }
-              else
-                pl += plaintext[p_index++]
-            }
-            else
-              pl += '&nbsp;';
-        }
-		pos++;
-		cnt++;
-		if (cnt>=limit) {
-            str += '<br>';
-            if (flag)
-                str += w1+'<br>';
-            str += '<font color="blue">'+pl+'</font><br>'
-    		pl='';
-            w1='';
-			cnt=0;
-			if (pos+line_limit>numb_chars)
-				limit = numb_chars-pos;;
-		}
-	}
-	document.getElementById('outputblock').innerHTML=str;
+	result = get_decrypt();
+	plaintext = result[0];
+	top_work = result[1];
+	bot_work = result[2]; // for keeping track of which plaintext letters are new.
+	show_morse = document.getElementById('show_work').checked;
+	placed = place_plaintext(plaintext, top_work, bot_work);
+	displayed_letters_per_line = get_letters_per_line();
+
+	str = '';
+	for (row_start=0;row_start<code_array.length;row_start+=displayed_letters_per_line)
+		str += format_row(row_start, displayed_letters_per_line, top_work, placed, show_morse);
+	document.getElementById('outputblock').innerHTML = '<div style="white-space:pre;">' + str + '</div>';
 }
 
-function selectmouse(e){
-  var fobj       = fire_fox ? e.target : event.srcElement;
-  if (fobj.className.slice(1)=="key") {
-    dobj = fobj;
-	cpos = symbols.indexOf(dobj.className.charAt(0));
-	letter_selected=1;
-	//reset key
-	letterblock_setup();
-	c=dobj.className.charAt(0);
-	s= '<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:red">'+c+'</span>';
-	document.getElementById(dobj.id).innerHTML= s;
-	//next 2 lines for debugging
-	//s = "you clicked on "+c;
-	//document.debug.output_area.value= s;
-    return false;
-  }
-  else if (fobj.className.slice(2)=="keyblock" && letter_selected) {
-	  dobj = fobj;
-	  letter=symbols.charAt(cpos);
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-	  cell=dobj.className.slice(0,2);
-	  //update key array
-      update_undo();
-      document.getElementById('redo_button').disabled = true;
-	  //check for duplicate letters and erase old if found
-	  if ( letter != '-' ) {
-        for (i=0;i<26;i++){
-                c1 = parseInt(cell,10);
-				if (morse_key[i]==letter && c1 != i){
-		  			//delete letter at old location
-		  			morse_key[i] = '?';
-                    c = '';
-                    if (i<10) c += '0'
-                    c += i;
-					s= '<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-					s+='?</span>';
-					document.getElementById(c+'keymatrix').innerHTML= s;
-                    break;
-				}
-        }
-         
-  	}
-	  morse_key[ parseInt(cell,10)] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-      //next 2 lines for debugging
-	  //s = "you put it under pair "+cell+"\n";
-	  //document.debug.output_area.value= s;
-      return false;
-  }
+var SELECTION_COLOR = '#80d0ff';
+var selected_key_cell = '';
 
-	  
+function key_cell_box(cell) {
+	return document.getElementById(cell+'keymatrix');
+}
+
+function clear_selection() {
+	if (selected_key_cell != '') {
+		key_cell_box(selected_key_cell).style.background = '';
+		selected_key_cell = '';
+	}
+}
+
+function select_key_cell(cell) {
+	clear_selection();
+	selected_key_cell = cell;
+	key_cell_box(cell).style.background = SELECTION_COLOR;
+}
+
+function key_cell_name(index) {
+	return ('0'+index).slice(-2);
+}
+
+function enter_key_letter(cell, letter) {
+	var i, index = parseInt(cell,10);
+
+	update_undo();
+	document.getElementById('redo_button').disabled = true;
+	if (letter != '?') {
+		for (i=0;i<26;i++) {
+			if (morse_key[i]==letter && i != index) {
+				morse_key[i] = '?';
+				key_cell_box(key_cell_name(i)).textContent = '?';
+				break;
+			}
+		}
+	}
+	morse_key[index] = letter;
+	key_cell_box(cell).textContent = letter;
+	xlate();
+}
+
+function type_letter(e) {
+	var letter, cell;
+
+	if (selected_key_cell == '' || e.ctrlKey || e.altKey || e.metaKey)
+		return;
+	if (e.key == 'Escape') {
+		clear_selection();
+		return false;
+	}
+	letter = (e.key == 'Delete' || e.key == 'Backspace' || e.key == ' ') ? '?' : e.key.toLowerCase();
+	if (letter.length != 1 || symbols.indexOf(letter) == -1)
+		return;
+	cell = selected_key_cell;
+	clear_selection();
+	enter_key_letter(cell, letter);
+	return false;
+}
+document.onkeydown = type_letter;
+
+function selectmouse(e) {
+	var target = e.target;
+
+	if (target.className.slice(2) == "keyblock") {
+		select_key_cell(target.className.slice(0,2));
+		return false;
+	}
+	clear_selection();
 }
 document.onmousedown=selectmouse;
 
-function letterblock_setup() {
-	var s,i,c;
-	
-	s=''
-
-	for (i=0;i<symbols.length;i++) {
-		c = symbols.charAt(i);
-
-		s = s+'<span width="75" height="75" style="border: 2px solid white;background: white;"  >';
-		s=s+'&nbsp<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:blue">';
-		s=s+c+'</span> </span>';
-	}
-	s=s+'<br>';
-	document.getElementById('letterblock').innerHTML=s;
-	last_cell='';
-
-}
-
 function keyblock_setup() {
 	var s,i,c;
+	selected_key_cell = '';
 	var cord = ['.','-','x'];
     
 	s='';
@@ -518,31 +548,31 @@ function keyblock_setup() {
             c += '0';
 		c += i;;
 		s = s+'<span width="35" height="75" style="border: 2px solid black;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-		s=s+'?'+'</span> </span>';
+		s=s+'<span id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue; display:inline-block; width:3ch; text-align:center;">';
+		s=s+'?'+'</span></span>';
 	}
 	s=s+'<br>';
     n = 0;
 	for (i=0;i<26;i++) {
 		s = s+'<span width="35" height="75" style="border: 2px solid brown; border-top: 2px solid black;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" style="color:black">';
-		s=s+cord[n]+'</span> </span>';
+		s=s+'<span style="color:black; display:inline-block; width:3ch; text-align:center;">';
+		s=s+cord[n]+'</span></span>';
         if ( ((i+1)%9) == 0) n = (n+1)%3;
 	}
     s += '<br>';
     n = 0;
 	for (i=0;i<26;i++) {
 		s = s+'<span width="35" height="75" style="border: 2px solid brown;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" style="color:black">';
-		s=s+cord[n]+'</span> </span>';
+		s=s+'<span style="color:black; display:inline-block; width:3ch; text-align:center;">';
+		s=s+cord[n]+'</span></span>';
         if ( ((i+1)%3) == 0) n = (n+1)%3;
 	}
     s += '<br>';
     n = 0;
 	for (i=0;i<26;i++) {
 		s = s+'<span width="35" height="75" style="border: 2px solid brown;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" style="color:black">';
-		s=s+cord[n]+'</span> </span>';
+		s=s+'<span style="color:black; display:inline-block; width:3ch; text-align:center;">';
+		s=s+cord[n]+'</span></span>';
         n = (n+1)%3;
 	}
     s += '<br>';
@@ -557,7 +587,6 @@ function start_over() {
 	}
     crib_entered = 0;
 	reset_key();
-	letterblock_setup()
 	keyblock_setup()
     xlate();
 }
@@ -566,7 +595,6 @@ function reset() {
 	do_erase = confirm("Erase the current cipher?")
 	if ( do_erase == true) {
 		reset_key();
-		letterblock_setup()
 		keyblock_setup()
 		input_ok();
 		document.ciphertext.cipher_place.value='';
@@ -577,6 +605,7 @@ function reset() {
 
 function restore_keyblock() {
     var s,i,c;
+    selected_key_cell = '';
 	var cord = ['.','-','x'];
     
 	s='';
@@ -596,31 +625,31 @@ function restore_keyblock() {
 		c += i;
     	v = morse_key[i];
 		s = s+'<span width="35" height="75" style="border: 2px solid black;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-		s=s+v+'</span> </span>';
+		s=s+'<span id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue; display:inline-block; width:3ch; text-align:center;">';
+		s=s+v+'</span></span>';
 	}
 	s=s+'<br>';
     n = 0;
 	for (i=0;i<26;i++) {
 		s = s+'<span width="35" height="75" style="border: 2px solid brown; border-top: 2px solid black;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" style="color:black">';
-		s=s+cord[n]+'</span> </span>';
+		s=s+'<span style="color:black; display:inline-block; width:3ch; text-align:center;">';
+		s=s+cord[n]+'</span></span>';
         if ( ((i+1)%9) == 0) n = (n+1)%3;
 	}
     s += '<br>';
     n = 0;
 	for (i=0;i<26;i++) {
 		s = s+'<span width="35" height="75" style="border: 2px solid brown;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" style="color:black">';
-		s=s+cord[n]+'</span> </span>';
+		s=s+'<span style="color:black; display:inline-block; width:3ch; text-align:center;">';
+		s=s+cord[n]+'</span></span>';
         if ( ((i+1)%3) == 0) n = (n+1)%3;
 	}
     s += '<br>';
     n = 0;
 	for (i=0;i<26;i++) {
 		s = s+'<span width="35" height="75" style="border: 2px solid brown;background: white;"  >';
-		s=s+'&nbsp<span width="35" height = "75" style="color:black">';
-		s=s+cord[n]+'</span> </span>';
+		s=s+'<span style="color:black; display:inline-block; width:3ch; text-align:center;">';
+		s=s+cord[n]+'</span></span>';
         n = (n+1)%3;
 	}
     s += '<br>';
@@ -631,6 +660,54 @@ function restore_keyblock() {
 	
 
 
+function save_to_disk(){
+	if (typeof(localStorage) == 'undefined' ) {
+		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
+		return;
+	}
+	if (solving_flag==0) {
+		alert('No cipher to save. Enter a cipher and start solving first.');
+		return;
+	}
+	try {
+		localStorage.setItem("fmorse_worksheet.cipher", code_array.join(''));
+		localStorage.setItem("fmorse_worksheet.key", morse_key.join(''));
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
+	}
+	alert("Work saved on disk");
+}
+
+function get_from_disk(){
+	var i;
+	var saved_cipher = localStorage.getItem("fmorse_worksheet.cipher");
+	var saved_key = localStorage.getItem("fmorse_worksheet.key");
+	if (saved_cipher == null){
+		alert("No cipher stored");
+		return;
+	}
+	reset_key();
+	crib_entered = 0;
+	input_ok();
+	document.ciphertext.cipher_place.value = saved_cipher;
+	solving_flag = 0;
+	if (saved_key != null && saved_key.length == 26)
+		for (i=0;i<26;i++)
+			morse_key[i] = saved_key.charAt(i);
+	else
+		alert("The saved key is missing or damaged. The cipher was loaded with a blank key.");
+	xlate();
+	restore_keyblock();
+	document.getElementById('redo_button').disabled = true;
+}
+
+function clear_disk(){
+	localStorage.removeItem("fmorse_worksheet.cipher");
+	localStorage.removeItem("fmorse_worksheet.key");
+	alert("work cleared from disk");
+}
+
 function set_original_buttons() {
 	str = '<INPUT onclick=start_over(); type=button value="start over" >';
 	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" > &nbsp; &nbsp; &nbsp;';
@@ -640,9 +717,9 @@ function set_original_buttons() {
     str += '<br><br><INPUT onclick=drag_crib(); type=button value="Enter a crib" >';
     str += '<INPUT onclick=drag_left(); type=button value="<- (crib left)" ><INPUT onclick=drag_right(); type=button value="(crib right) ->" >';
     str += '<br><br><INPUT onclick=display_plain(); type=button value="Get plaintext using current key" >';
-    str += '<br><br>Cipher letters per line: 30 <input type="radio" name="r_buttons" id = "button30" checked onclick ="set_30()">&nbsp;&nbsp;';
-    str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';    
-    str += '40 <input type="radio" name="r_buttons" id = "button40" onclick ="set_40()">';
+    str += '<br><br><INPUT onclick=save_to_disk(); type=button value="save work to disk" >';
+    str += '<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >';
+    str += '<INPUT onclick=clear_disk(); type=button value="clear work from disk" >';
 
 	document.getElementById('button_actions').innerHTML= str;
 }
@@ -677,16 +754,6 @@ function checkEnter(e){ //e is event object passed from function invocation by e
 //return true
 }
 
-function set_30(){
-line_limit = 30;
-xlate();
-}
-
-function set_40(){
-line_limit = 40;
-xlate();
-}
-
 function setup_display(){
 	var s;
 	
@@ -696,27 +763,12 @@ function setup_display(){
     s += '</span><input type="checkbox" id = "show_work" onclick="xlate()" checked > Show Morse code';
     s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
     s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-/*
-    s += 'Cipher letters per line: 30 <input type="radio" name="r_buttons" id = "button30" checked onclick ="set_30()">&nbsp;&nbsp;';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';    
-    s += '40 <input type="radio" name="r_buttons" id = "button40" onclick ="set_40()">';
-*/
 	document.getElementById('key_lenblock').innerHTML=s;
 	document.getElementById('caption1').style.display="block";
 	document.getElementById('caption2').style.display="block";
 	document.getElementById('keyblock').style.display="block";
-	document.getElementById('letterblock').style.display="block";
     document.getElementById('button_actions').style.display="block";
     initialize_morse_code()
-    if (screen.width < 1050){
-        line_limit = 30;
-        document.getElementById('button30').checked = true;
-    }
-    else {
-        line_limit = 40;
-        document.getElementById('button40').checked = true;
-    }
-    
     //xlate();
 	
 }
@@ -758,45 +810,65 @@ function get_crib_patterns(first_pos){
 
         var flag;
     // divide crib morse starting at beginning of cipher letter
+    var strip = 0;
+    if (crib_pos == 0)
+      while (strip < mcode_crib.length && mcode_crib[strip] == END_SYMBOL) strip++;
+    effective_crib = mcode_crib.slice(strip);
     crib_pattern = [];
     cnt = 0;
     if ( first_pos == 0){
-      full_len = 3*Math.floor(mcode_crib.length/3)
+      full_len = 3*Math.floor(effective_crib.length/3)
       for (i=0;i<full_len;i = i+3){
-        c1 = mcode_crib[i];
-        c2 = mcode_crib[i+1];
-        c3 = mcode_crib[i+2];
+        c1 = effective_crib[i];
+        c2 = effective_crib[i+1];
+        c3 = effective_crib[i+2];
         c = ''+c1+c2+c3; // 3-digit string
         n = morse_order.indexOf(c);
         crib_pattern[cnt++]= symbols.charAt(n);
-        crib_right_remainder = mcode_crib.length - full_len;
+        crib_right_remainder = effective_crib.length - full_len;
       }
     }
     else if (first_pos == 2){
-      full_len = 3*Math.floor( (mcode_crib.length-2)/3)
+      full_len = 3*Math.floor( (effective_crib.length-2)/3)
       for (i=2;i<full_len;i = i+3){
-        c1 = mcode_crib[i];
-        c2 = mcode_crib[i+1];
-        c3 = mcode_crib[i+2];
+        c1 = effective_crib[i];
+        c2 = effective_crib[i+1];
+        c3 = effective_crib[i+2];
         c = ''+c1+c2+c3; // 3-digit string
         n = morse_order.indexOf(c);
         crib_pattern[cnt++]= symbols.charAt(n);
-        crib_right_remainder = mcode_crib.length - full_len-2;
+        crib_right_remainder = effective_crib.length - full_len-2;
       }
     }
     else{
-      full_len = 3*Math.floor( (mcode_crib.length-1)/3)
+      full_len = 3*Math.floor( (effective_crib.length-1)/3)
       for (i=1;i<full_len;i = i+3){
-        c1 = mcode_crib[i];
-        c2 = mcode_crib[i+1];
-        c3 = mcode_crib[i+2];
+        c1 = effective_crib[i];
+        c2 = effective_crib[i+1];
+        c3 = effective_crib[i+2];
         c = ''+c1+c2+c3; // 3-digit string
         n = morse_order.indexOf(c);
         crib_pattern[cnt++]= symbols.charAt(n);
-        crib_right_remainder = mcode_crib.length - full_len-1;
+        crib_right_remainder = effective_crib.length - full_len-1;
       }
     }
 };
+
+function known_triplet(cipher_letter, start_pos){
+    var k = code.slice(start_pos,start_pos+crib_pattern.length).indexOf(cipher_letter);
+    if (k == -1) return('');
+    return(morse_order[ symbols.indexOf(crib_pattern[k]) ]);
+}
+
+// three END_SYMBOLs in a row never occur in Fractionated Morse
+function has_xxx(start_pos){
+    var before = '', after = '';
+    if (start_pos > 0)
+        before = known_triplet(code[start_pos-1], start_pos).slice(0, 3 - crib_triplet_index);
+    if (start_pos+crib_pattern.length < code.length)
+        after = known_triplet(code[start_pos+crib_pattern.length], start_pos).slice(crib_right_remainder);
+    return( (before + effective_crib.join('') + after).indexOf('222') != -1 );
+}
 
 function test_pos(start_pos){
 var i,j,k,n,c,s,s1,n1,le;
@@ -816,9 +888,9 @@ var morse_digits = ['0','1','2'];
         if ( n!= -1){ // overflow char appears within crib, so is already filled in
             n1 = symbols.indexOf( crib_pattern[n]);
             s1 = morse_order[ n1 ]; // 3-char digit string
-            if (crib_triplet_index == 1 && s1.charAt(2) != morse_digits[ mcode_crib[0] ] ) // overflow bit does not match interior letter of crib
+            if (crib_triplet_index == 1 && s1.charAt(2) != morse_digits[ effective_crib[0] ] ) // overflow bit does not match interior letter of crib
                 return(false);
-            if (crib_triplet_index == 2 && (s1.charAt(1) != morse_digits[ mcode_crib[0] ] || s1.charAt(2) != morse_digits[ mcode_crib[1] ] ))
+            if (crib_triplet_index == 2 && (s1.charAt(1) != morse_digits[ effective_crib[0] ] || s1.charAt(2) != morse_digits[ effective_crib[1] ] ))
                 // overflow bits do not match interior letter of crib
                 return(false);            
         }
@@ -831,23 +903,23 @@ var morse_digits = ['0','1','2'];
         if ( n!= -1){ // overflow char appears within crib, so is already filled in
             n1 = symbols.indexOf( crib_pattern[n]);
             s1 = morse_order[ n1 ]; // 3-char digit string
-            le = mcode_crib.length;
-            if (crib_right_remainder == 1 && s1.charAt(0) != morse_digits[ mcode_crib[le-1] ] ) // overflow bit does not match interior letter of crib
+            le = effective_crib.length;
+            if (crib_right_remainder == 1 && s1.charAt(0) != morse_digits[ effective_crib[le-1] ] ) // overflow bit does not match interior letter of crib
                 return(false);
-            if (crib_right_remainder == 2 && (s1.charAt(0) != morse_digits[ mcode_crib[le-2] ] || s1.charAt(1) != morse_digits[ mcode_crib[le-1] ] ))
+            if (crib_right_remainder == 2 && (s1.charAt(0) != morse_digits[ effective_crib[le-2] ] || s1.charAt(1) != morse_digits[ effective_crib[le-1] ] ))
                 // overflow bits do not match interior letter of crib
                 return(false);          
         }
         
     }
-    return(true);
+    return(!has_xxx(start_pos));
         
 } /* end test_pos */
 
 
 function drag_crib(){
     var i,j,k,c,n, m_cnt,cnt,x,short_len;
-	var s= prompt('Enter crib (can include blanks)');
+	var s= prompt("Enter crib (spaces and | each insert a word separator 'x')");
 	if (s ==' ' || s == null)
 		return;
 	if (crib_entered){
@@ -862,18 +934,18 @@ function drag_crib(){
     s = s.toLowerCase();
     //update_undo();
 	crib = [];
-    mcode_crib = [];
+    mcode_crib = [END_SYMBOL];
 	cnt = 0;
-	m_cnt = 0;
+	m_cnt = 1;
 	for (i=0;i<s.length;i++) {
 		c = s.charAt(i);
+		if (c == '|') c = ' ';
 		n = crib_symbols.indexOf(c);
 		if ( n >-1) {
 		  crib[cnt++]=c;
 		  // get morse code for c
 		  if ( c==' '){
 		    mcode_crib[m_cnt++] = END_SYMBOL;
-		    if ( i==0) mcode_crib[m_cnt++] = END_SYMBOL;
 		  }
 		  else {
             n = m_code.indexOf(c)+1;
@@ -886,7 +958,7 @@ function drag_crib(){
 		  }
 		}
 	}
-    if (mcode_crib.length < 5){
+    if (mcode_crib.length - 1 < 5){
         alert("Crib too short!");
         return;
     }
@@ -1041,11 +1113,17 @@ function drag_right(){
 </style>
 </HEAD>
 <BODY bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" title="Show the name and version of this tool" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Fractionated Morse Worksheet</b><br>
+Version 2.0 (THE BRUIN, December 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><span style="font-weight:bold;">Fractionated Morse Worksheet</span></center><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
 <div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 15px; height:200px; margin-right:100px; padding: 10px; background:white;">
+style="overflow:auto; resize:horizontal; font-family:monospace; font-size: 15px; width:900px; max-width:calc(100% - 40px); padding: 10px; background:white;">
 Paste ciphertext in box below.
 <br><br>
 Ciphertext: <BR>
@@ -1060,42 +1138,41 @@ Ciphertext: <BR>
 </form>
 
 <div id="caption1" >
-Click on one of the blue symbols below , then click on a cell in top row of key table.<BR>
+Click a cell in the top row of the key table, then type a cipher letter. Backspace, Delete or space clears the cell.<BR><BR>
 </div>
 
-<!-- mark off space for letter block -->
-<div id="letterblock" class="letter_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; border: 3px ridge black; width:850px;
- padding:10px;">
-</div>
-<BR>
 <div id="caption2" >
 Key Table:<br>
 </div>
 <!-- mark off space for key block -->
+<div style="display:flex; flex-wrap:wrap; align-items:flex-start;">
 <div id="keyblock" class="key_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; float:left;
+style="font-family:monospace; font-size: 15px; cursor: default;
 	  padding:10px; ">
 </div>
-
-
-<div style = "float:left; font-family:monospace; font-size: 15px; margin:5px; width: 500px; border:2px solid black; padding:10px; background:yellow;">
-E&nbsp;.&nbsp;&nbsp;&nbsp;S&nbsp;...&nbsp;&nbsp;H&nbsp;....&nbsp;&nbsp;B&nbsp;-...&nbsp;&nbsp;1&nbsp;.----<br><br>
-T&nbsp;-&nbsp;&nbsp;&nbsp;U&nbsp;..-&nbsp;&nbsp;V&nbsp;...-&nbsp;&nbsp;X&nbsp;-..-&nbsp;&nbsp;2&nbsp;..---<br><br>
-I&nbsp;..&nbsp;&nbsp;R&nbsp;.-.&nbsp;&nbsp;F&nbsp;..-.&nbsp;&nbsp;C&nbsp;-.-.&nbsp;&nbsp;3&nbsp;...--<br><br>
-A&nbsp;.-&nbsp;&nbsp;W&nbsp;.--&nbsp;&nbsp;L&nbsp;.-..&nbsp;&nbsp;Y&nbsp;-.--&nbsp;&nbsp;4&nbsp;....-<br><br>
-N&nbsp;-.&nbsp;&nbsp;D&nbsp;-..&nbsp;&nbsp;P&nbsp;.--.&nbsp;&nbsp;Z&nbsp;--..&nbsp;&nbsp;5&nbsp;.....<br><br>
-M&nbsp;--&nbsp;&nbsp;K&nbsp;-.-&nbsp;&nbsp;J&nbsp;.---&nbsp;&nbsp;Q&nbsp;--.-&nbsp;&nbsp;6&nbsp;-....<br><br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;G&nbsp;--.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;7&nbsp;--...<br><br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;O&nbsp;---&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;8&nbsp;---..&nbsp;9&nbsp;----.&nbsp;0&nbsp;-----
 </div>
 
+<div style="display:flex; flex-wrap:wrap; align-items:flex-start;">
+<div style = "font-family:monospace; font-size: 15px; margin:5px 5px 5px 10px; border:2px solid black; padding:10px; background:yellow;">
+E&nbsp;.&nbsp;&nbsp;&nbsp;S&nbsp;...&nbsp;&nbsp;H&nbsp;....&nbsp;&nbsp;B&nbsp;-...&nbsp;&nbsp;1&nbsp;.----<br>
+T&nbsp;-&nbsp;&nbsp;&nbsp;U&nbsp;..-&nbsp;&nbsp;V&nbsp;...-&nbsp;&nbsp;X&nbsp;-..-&nbsp;&nbsp;2&nbsp;..---<br>
+I&nbsp;..&nbsp;&nbsp;R&nbsp;.-.&nbsp;&nbsp;F&nbsp;..-.&nbsp;&nbsp;C&nbsp;-.-.&nbsp;&nbsp;3&nbsp;...--<br>
+A&nbsp;.-&nbsp;&nbsp;W&nbsp;.--&nbsp;&nbsp;L&nbsp;.-..&nbsp;&nbsp;Y&nbsp;-.--&nbsp;&nbsp;4&nbsp;....-<br>
+N&nbsp;-.&nbsp;&nbsp;D&nbsp;-..&nbsp;&nbsp;P&nbsp;.--.&nbsp;&nbsp;Z&nbsp;--..&nbsp;&nbsp;5&nbsp;.....<br>
+M&nbsp;--&nbsp;&nbsp;K&nbsp;-.-&nbsp;&nbsp;J&nbsp;.---&nbsp;&nbsp;Q&nbsp;--.-&nbsp;&nbsp;6&nbsp;-....<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;G&nbsp;--.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;7&nbsp;--...<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;O&nbsp;---&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;8&nbsp;---..<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;9&nbsp;----.<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;0&nbsp;-----
+</div>
 <!-- mark off space for buttons -->
 <div id="button_actions"
-style="float:left; margin-left:50px; padding:10px;">
+style="margin-left:50px; margin-top:35px; padding:10px;">
 </div>
+</div>
+
 
 <div id = "cm_display" >
 </div>
@@ -1103,10 +1180,13 @@ style="float:left; margin-left:50px; padding:10px;">
 
 <script type="text/javascript">
 reset_key();
-letterblock_setup();
 keyblock_setup();
 set_original_buttons();
 setup_display();
+new ResizeObserver(function() {
+	if (solving_flag == 1 && get_letters_per_line() != displayed_letters_per_line)
+		xlate();
+}).observe(document.getElementById('outputblock'));
 </script>
 
 
