@@ -613,7 +613,7 @@ function ck_crib_pos() {
 }
 
 function show_repeats() {
-	document.getElementById('crib_repeats').innerHTML= '<font color="blue"> There are '+numb_repeats+' repeated pairs at this crib position.</font><br>';
+	document.getElementById('crib_repeats').innerHTML= '<font color="blue"> There are '+numb_repeats+' repeated pairs at this crib position ('+(crib_pos+1)+').</font><br>';
 }
 
 function hide_repeats() {
@@ -853,8 +853,11 @@ Version 2.0 (THE BRUIN, December 2026)<br><br>
 style="font-family:monospace; font-size: 17px; margin-right:50px; cursor: crosshair;">
 </div>
 </form>
-Click a cell in the key table or beneath a cipher pair, then type a letter. Delete, Backspace, hyphen or Space clears it; Esc cancels the selection.<BR>
-For possible words, click beneath a cipher pair and type ?, or click the ? below and then click beneath a cipher pair.<BR>
+<ul style="margin:4px 0; padding-left:22px;">
+<li>To enter a letter, click a cell in the key table or beneath a cipher pair, then type the letter.</li>
+<li>To clear it, press Delete, Backspace, hyphen or Space. Esc cancels the selection.</li>
+<li>To see possible words, click beneath a cipher pair and type ?, or click the ? button below, then click beneath a cipher pair.</li>
+</ul>
 <!-- mark off space for the possible words query -->
 <div id="letterblock" style="font-family:monospace; font-size: 17px; margin-top:6px;">
 </div>
