@@ -660,6 +660,54 @@ function restore_keyblock() {
 	
 
 
+function save_to_disk(){
+	if (typeof(localStorage) == 'undefined' ) {
+		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
+		return;
+	}
+	if (solving_flag==0) {
+		alert('No cipher to save. Enter a cipher and start solving first.');
+		return;
+	}
+	try {
+		localStorage.setItem("fmorse_worksheet.cipher", code_array.join(''));
+		localStorage.setItem("fmorse_worksheet.key", morse_key.join(''));
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
+	}
+	alert("Work saved on disk");
+}
+
+function get_from_disk(){
+	var i;
+	var saved_cipher = localStorage.getItem("fmorse_worksheet.cipher");
+	var saved_key = localStorage.getItem("fmorse_worksheet.key");
+	if (saved_cipher == null){
+		alert("No cipher stored");
+		return;
+	}
+	reset_key();
+	crib_entered = 0;
+	input_ok();
+	document.ciphertext.cipher_place.value = saved_cipher;
+	solving_flag = 0;
+	if (saved_key != null && saved_key.length == 26)
+		for (i=0;i<26;i++)
+			morse_key[i] = saved_key.charAt(i);
+	else
+		alert("The saved key is missing or damaged. The cipher was loaded with a blank key.");
+	xlate();
+	restore_keyblock();
+	document.getElementById('redo_button').disabled = true;
+}
+
+function clear_disk(){
+	localStorage.removeItem("fmorse_worksheet.cipher");
+	localStorage.removeItem("fmorse_worksheet.key");
+	alert("work cleared from disk");
+}
+
 function set_original_buttons() {
 	str = '<INPUT onclick=start_over(); type=button value="start over" >';
 	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" > &nbsp; &nbsp; &nbsp;';
@@ -669,6 +717,9 @@ function set_original_buttons() {
     str += '<br><br><INPUT onclick=drag_crib(); type=button value="Enter a crib" >';
     str += '<INPUT onclick=drag_left(); type=button value="<- (crib left)" ><INPUT onclick=drag_right(); type=button value="(crib right) ->" >';
     str += '<br><br><INPUT onclick=display_plain(); type=button value="Get plaintext using current key" >';
+    str += '<br><br><INPUT onclick=save_to_disk(); type=button value="save work to disk" >';
+    str += '<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >';
+    str += '<INPUT onclick=clear_disk(); type=button value="clear work from disk" >';
 
 	document.getElementById('button_actions').innerHTML= str;
 }
@@ -1062,6 +1113,12 @@ function drag_right(){
 </style>
 </HEAD>
 <BODY bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" title="Show the name and version of this tool" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Fractionated Morse Worksheet</b><br>
+Version 2.0 (THE BRUIN, December 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><span style="font-weight:bold;">Fractionated Morse Worksheet</span></center><br>
 <Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
@@ -1093,13 +1150,10 @@ Key Table:<br>
 style="font-family:monospace; font-size: 15px; cursor: default;
 	  padding:10px; ">
 </div>
-<!-- mark off space for buttons -->
-<div id="button_actions"
-style="margin-left:50px; padding:10px;">
-</div>
 </div>
 
-<div style = "font-family:monospace; font-size: 15px; margin:5px 5px 5px 10px; width: 500px; border:2px solid black; padding:10px; background:yellow;">
+<div style="display:flex; flex-wrap:wrap; align-items:flex-start;">
+<div style = "font-family:monospace; font-size: 15px; margin:5px 5px 5px 10px; border:2px solid black; padding:10px; background:yellow;">
 E&nbsp;.&nbsp;&nbsp;&nbsp;S&nbsp;...&nbsp;&nbsp;H&nbsp;....&nbsp;&nbsp;B&nbsp;-...&nbsp;&nbsp;1&nbsp;.----<br>
 T&nbsp;-&nbsp;&nbsp;&nbsp;U&nbsp;..-&nbsp;&nbsp;V&nbsp;...-&nbsp;&nbsp;X&nbsp;-..-&nbsp;&nbsp;2&nbsp;..---<br>
 I&nbsp;..&nbsp;&nbsp;R&nbsp;.-.&nbsp;&nbsp;F&nbsp;..-.&nbsp;&nbsp;C&nbsp;-.-.&nbsp;&nbsp;3&nbsp;...--<br>
@@ -1109,7 +1163,14 @@ M&nbsp;--&nbsp;&nbsp;K&nbsp;-.-&nbsp;&nbsp;J&nbsp;.---&nbsp;&nbsp;Q&nbsp;--.-&nb
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;G&nbsp;--.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;7&nbsp;--...<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;O&nbsp;---&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;8&nbsp;---..&nbsp;9&nbsp;----.&nbsp;0&nbsp;-----
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;8&nbsp;---..<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;9&nbsp;----.<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;0&nbsp;-----
+</div>
+<!-- mark off space for buttons -->
+<div id="button_actions"
+style="margin-left:50px; margin-top:35px; padding:10px;">
+</div>
 </div>
 
 
