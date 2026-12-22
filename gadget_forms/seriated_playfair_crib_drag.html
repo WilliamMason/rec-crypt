@@ -1169,6 +1169,13 @@ function check_consistent(row,col,numb_labels){// row and col are label arrays
 </script>
 </head>
 <body bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" title="Show the name and version of this tool" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Playfair and Seriated Playfair Crib Drag</b><br><br>
+Version 1.0 (BION, October 2022)<br>
+Version 2.0 (THE BRUIN, June 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><h3>Playfair and Seriated Playfair crib drag</h3></center>
 Enter cipher and crib. For Seriated Playfair enter period. If playfair is 6x6, check the 6x6 box. Click Drag button.
 <br><br>
