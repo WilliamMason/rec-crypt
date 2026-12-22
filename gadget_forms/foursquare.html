@@ -463,37 +463,43 @@ function set_original_buttons() {
 	document.getElementById('button_actions').innerHTML= str;
 }
 
+// Index in symbols of the crib letter at a ciphertext position, or wildcard where the crib says nothing.
+function crib_symbol(position) {
+	var index = position-crib_pos;
+	if (index < 0 || index >= cribtext.length)
+		return(wildcard);
+	return(symbols.indexOf(cribtext.charAt(index)));
+}
+
 // The crib is placed on copies of the key tables, so the tables themselves are left alone
 // until the crib is written into them with accept_crib().
 function ck_crib_pos() {
-	var i,p1,p2,ciphertext,last;
-	var start = crib_pos & 1; // an odd crib_pos starts the crib on the second letter of a pair
+	var pos,p1,p2,ciphertext;
+	var first = Math.floor(crib_pos/2);
+	var last = Math.floor((crib_pos+cribtext.length-1)/2);
 	crib_key = Object.assign({}, square_key);
 	crib_key2 = Object.assign({}, square_key2);
-	for (i=start;i+1<cribtext.length;i+=2) {
-		ciphertext = code_array[(crib_pos+i)/2].toLowerCase();
-		p1 = symbols.indexOf(cribtext.charAt(i));
-		p2 = symbols.indexOf(cribtext.charAt(i+1));
+	for (pos=first;pos<=last;pos++) {
+		ciphertext = code_array[pos].toLowerCase();
+		p1 = crib_symbol(2*pos);
+		p2 = crib_symbol(2*pos+1);
 		if (p1 == wildcard || p2 == wildcard)
 			continue;
-		if (!place_crib_letter(crib_key2, square_cell(Math.floor(p1/5), p2%5), ciphertext.charAt(0)))
+		if (!place_crib_letter(crib_key2, square_cell(Math.floor(p1/asize), p2%asize), ciphertext.charAt(0)))
 			return(0);
-		if (!place_crib_letter(crib_key, square_cell(Math.floor(p2/5), p1%5), ciphertext.charAt(1)))
-			return(0);
-	}
-	if (start == 1) {
-		ciphertext = code_array[(crib_pos-1)/2].toLowerCase();
-		p2 = symbols.indexOf(cribtext.charAt(0));
-		if (p2 != wildcard && !(placed_in_line(crib_key2, ciphertext.charAt(0), 1, p2%5)
-				&& placed_in_line(crib_key, ciphertext.charAt(1), 0, Math.floor(p2/5))))
+		if (!place_crib_letter(crib_key, square_cell(Math.floor(p2/asize), p1%asize), ciphertext.charAt(1)))
 			return(0);
 	}
-	last = crib_pos+cribtext.length-1;
-	if ((last & 1) == 0) { // the crib ends on the first letter of a pair
-		ciphertext = code_array[last/2].toLowerCase();
-		p1 = symbols.indexOf(cribtext.charAt(cribtext.length-1));
-		if (p1 != wildcard && !(placed_in_line(crib_key2, ciphertext.charAt(0), 0, Math.floor(p1/5))
-				&& placed_in_line(crib_key, ciphertext.charAt(1), 1, p1%5)))
+	// half-known pairs are checked against the letters placed by all of the full pairs
+	for (pos=first;pos<=last;pos++) {
+		ciphertext = code_array[pos].toLowerCase();
+		p1 = crib_symbol(2*pos);
+		p2 = crib_symbol(2*pos+1);
+		if (p1 != wildcard && p2 == wildcard && !(placed_in_line(crib_key2, ciphertext.charAt(0), 0, Math.floor(p1/asize))
+				&& placed_in_line(crib_key, ciphertext.charAt(1), 1, p1%asize)))
+			return(0);
+		if (p1 == wildcard && p2 != wildcard && !(placed_in_line(crib_key2, ciphertext.charAt(0), 1, p2%asize)
+				&& placed_in_line(crib_key, ciphertext.charAt(1), 0, Math.floor(p2/asize))))
 			return(0);
 	}
 	return(1);
@@ -510,7 +516,7 @@ function place_crib_letter(square, cell, letter) {
 	return(true);
 }
 
-// A crib letter in a half-covered pair fixes only the row or column of each ciphertext letter.
+// A crib letter in a half-known pair fixes only the row or column of each ciphertext letter.
 // axis is 0 for a row, 1 for a column.
 function placed_in_line(square, letter, axis, line) {
 	var cell;
