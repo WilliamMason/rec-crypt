@@ -341,6 +341,13 @@ onload = function() {
 </script>
 </head>
 <body bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" title="Show the name and version of this tool" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Find Possible Words</b><br><br>
+Version 1.0 (BION, December 2020)<br>
+Version 2.0 (THE BRUIN, November 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <h3>Find possible words in a null cipher</h3>
 <ol>
 <li>Paste the null cipher into the input area and click <b>Initialize</b>. The numbered ciphertext words appear below the input.</li>
