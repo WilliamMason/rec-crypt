@@ -6,7 +6,15 @@
 function do_calc(){
 	var str, alpha,caesar_shift,out_str,c,n;
 	
-	alpha="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	alpha = document.getElementById('alphabet').value.toUpperCase().replace(/\s/g,"");
+	if (alpha == "")
+		alpha="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+	for (var i=0;i<alpha.length;i++){
+		if (alpha.indexOf(alpha.charAt(i)) != i) {
+			document.getElementById('output_area').value = "The alphabet contains "+alpha.charAt(i)+" more than once.";
+			return;
+		}
+	}
 	//caesar_shift = 5;
 	caesar_shift = parseInt(document.getElementById('shift_amount').value);
 	out_str="";
@@ -17,17 +25,17 @@ function do_calc(){
 		c = str.charAt(i);
 		n = alpha.indexOf(c);
 		if ( n>=0)
-			out_str += alpha.charAt( (n+caesar_shift)%26 );
+			out_str += alpha.charAt( (n+caesar_shift)%alpha.length );
 		else
 			out_str += c;
 	}
 	out_str += " (shift of "+caesar_shift+")\n\nall shifts...\n";
-	for (var j = 0;j<26;j++) {
+	for (var j = 0;j<alpha.length;j++) {
 		for (var i=0;i<str.length;i++){
 			c = str.charAt(i);
 			n = alpha.indexOf(c);
 			if ( n>=0)
-				out_str += alpha.charAt( (n+j)%26 );
+				out_str += alpha.charAt( (n+j)%alpha.length );
 			else
 				out_str += c;
 		}
@@ -39,11 +47,22 @@ function do_calc(){
 </script>
 </head>
 <body bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" title="Show the name and version of this tool" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Caesar Shift Calculator</b><br><br>
+Version 1.0 (BION, December 2020)<br>
+Version 2.0 (THE BRUIN, December 2026)<br><br>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <h3> Caesar Shift Calculator </h3> <br>
-Directions: Type or paste string into Input box. Set size of shift. Click "Get Caesar Shift" button. <br><br>
+Directions: Type or paste string into Input box. Set size of shift. Click "Get Caesar Shift" button. <br>
+To shift along a different alphabet, such as a keyed one, enter the whole alphabet in order. Leave it blank for A-Z.
+Characters that are not in the alphabet are left unchanged. <br><br>
 Input:<br>
 <textarea id="input_area" rows = 3 cols=80 >
 </textarea><br>
+Alphabet (optional):<br>
+<input type="text" id="alphabet" size=50 placeholder="ABCDEFGHIJKLMNOPQRSTUVWXYZ" spellcheck="false" autocomplete="off" style="font-family:monospace;"><br><br>
 <input type="button" value="Get Caesar Shift" onclick=do_calc();>
 &nbsp  &nbsp &nbsp Size of shift =>
 <input type = text id="shift_amount" value = "5" size = 3 >
