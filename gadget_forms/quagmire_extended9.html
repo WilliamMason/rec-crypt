@@ -466,56 +466,23 @@ function check_rectangle(tl,tr,bl,br){
 	return( [1,uc,ubl,utr,utl]);
 }
 
-function fill_rectangle(one_missing,filled){//one_missing has 1 missing corner, filled has all corners
-	var uc,sr,sc,tl,tr,bl,br,diag;
-	
-	uc = one_missing[0]; // coordinate to fill in, example: B3
-	sr = one_missing[1]; //	letter in same row as empty corner
-	sc = one_missing[2];  //letter in same column as empty corner
-	diag = one_missing[3]; // letter diagonally opposite
-	tl = filled[0];// top left letter
-	tr = filled[1] ;//top right letter
-	bl = filled[2] ;//bottom left letter
-	br = filled[3] ;//bottom right letter
-	if (sr == tr && sc == bl && diag == br){
-		quag_key[uc] = tl;
-		return(1);
-	}
-	if (sr == tl && sc == br && diag == bl){
-		quag_key[uc ] = tr;
-		return(1);
-	}
-	if (sr == br && sc == tl && diag == tr){
-		quag_key[uc] = bl;
-		return(1);
-	}
-	if (sr == bl && sc == tr && diag == tl){
-		quag_key[uc] = br;
-		return(1);
-	}
-	//relation still true if you swap rows and columns, so add more matches!		
-	if (sr == bl && sc == tr && diag == br){
-		quag_key[uc] = tl;
-		return(1);
-	}
-	if( sr == br && sc == tl && diag == bl){
-		quag_key[uc] = tr;
-		return(1);
-	}
-	if (sr == tl && sc == br && diag == tr){
-		quag_key[uc] = bl;
-		return(1);
-	}
-	if (sr == tr && sc == bl && diag == tl){
-		quag_key[uc] = br;
-		return(1);
-	}
-	return(0);
+// The letter completing a rectangle, keyed by its other three: same row, same column, diagonally opposite.
+// Each full rectangle gives eight, since the relation still holds with rows and columns swapped.
+function rectangle_completions(full_rectangles) {
+	var completions = {};
+	full_rectangles.forEach(function(corners) {
+		var tl = corners[0], tr = corners[1], bl = corners[2], br = corners[3];
+		[[tr+bl+br,tl], [tl+br+bl,tr], [br+tl+tr,bl], [bl+tr+tl,br],
+			[bl+tr+br,tl], [br+tl+bl,tr], [tl+br+tr,bl], [tr+bl+tl,br]].forEach(function(entry) {
+			if (!(entry[0] in completions))
+				completions[entry[0]] = entry[1];
+		});
+	});
+	return(completions);
 }
-	
 
 function fill_in_rectangles(){
-	var trow,lcol,brow,rcol,tl,tr,bl,br,x, change_flag,n,n1,r,r1;
+	var trow,lcol,brow,rcol,tl,tr,bl,br,x, change_flag,n,r,letter,completions;
 	period = parseInt(document.ciphertext.period_entry.value);	
 	var list_miss = new Array();
 	var list_full = new Array();
@@ -541,24 +508,22 @@ function fill_in_rectangles(){
 					else if (x[0] == 1)
 						list_miss.push(x.slice(1));
 		}
-		//alert("made lists");
+		completions = rectangle_completions(list_full);
 		for (n in list_miss){
 			r = list_miss[n];
 			if (quag_key[ r[0] ] != '-') // filled in earlier in loop
 				continue;
-			for ( n1 in list_full){
-				r1 = list_full[n1];
-				if (fill_rectangle(r,r1) >0){
-					change_flag++;
-					break;
-				}
+			letter = completions[r[1]+r[2]+r[3]];
+			if (letter) {
+				quag_key[ r[0] ] = letter;
+				change_flag++;
 			}
 		}
 		return(change_flag);	
 }
 
 function complete_the_squares(){
-	var change_flag,r1,c1,i1,r2,c2,i2,r3,c3,i3,r4,c4,i4,c5,base,s;
+	var change_flag,r1,c1,i1,r2,c2,i2,r3,c3,i3,r4,c4,i4,c5,base;
 	period = parseInt(document.ciphertext.period_entry.value);	
 	// quag_key[] is upper case letter, inv_key[] is lower case letter
 	// example index for quag_key or inv_key is, say, A2.
@@ -600,9 +565,7 @@ function complete_the_squares(){
 								if ( i4 != '-'){
 									c5 = quag_key[i4+period_row.charAt(r2) ];
 									if (c5 != '-' && c5 != c2){
-										s = "Quag array inconsistent at "+c5+" and "+c2;
-										alert(s);
-										return(-1);
+										throw chain_conflict(i4+period_row.charAt(r2), c5, c2);
 									}
 									quag_key[i4+period_row.charAt(r2) ] = c2;
 									inv_code_key[c2+period_row.charAt(r2) ] = i4.toLowerCase();
@@ -629,9 +592,7 @@ function complete_the_squares(){
 								if ( c3 != '-') {
 									c5 = quag_key[i1+period_row.charAt(r2)];
 									if ( c5 != '-' && c5 != c3){
-										s = "Quag array not consistent at "+c5+" and "+c3;
-										alert(s);
-										return(-1);
+										throw chain_conflict(i1+period_row.charAt(r2), c5, c3);
 									}
 									quag_key[i1+period_row.charAt(r2) ] = c3;
 									inv_code_key[c3+period_row.charAt(r2) ] = i1.toLowerCase();
@@ -724,22 +685,17 @@ function copy_row(from_row, to_row, offset) {
 	return(added);
 }
 
-// returns the number of letters added, or -1 if the key table contradicts itself
+// returns the number of letters added
 function slide_rows() {
 	var i,j,row1,row2,offset,changes = 0;
-	try {
-		for (i=0;i<period;i++) for (j=i+1;j<period;j++) {
-			row1 = period_row.charAt(i);
-			row2 = period_row.charAt(j);
-			offset = row_offset(row1, row2);
-			if (offset === null)
-				continue;
-			changes += copy_row(row1, row2, offset);
-			changes += copy_row(row2, row1, (26-offset)%26);
-		}
-	} catch (e) {
-		alert(e.message);
-		return(-1);
+	for (i=0;i<period;i++) for (j=i+1;j<period;j++) {
+		row1 = period_row.charAt(i);
+		row2 = period_row.charAt(j);
+		offset = row_offset(row1, row2);
+		if (offset === null)
+			continue;
+		changes += copy_row(row1, row2, offset);
+		changes += copy_row(row2, row1, (26-offset)%26);
 	}
 	return(changes);
 }
@@ -753,9 +709,46 @@ function add_to_inv_code_key() {
 	}
 }
 
-function extend(){
-	var s,c,chain_flag,rect_flag,slide_flag;
-	var flag, total_changes, pass_changes;
+var key_before_extend;
+
+function chain_conflict(cell, held_letter, chained_letter) {
+	var held = key_letter_text(held_letter), chained = key_letter_text(chained_letter);
+	return(new Error('Row '+cell.charAt(1)+', under '+key_header_letter(c_symbols.indexOf(cell.charAt(0)))+': '
+		+(key_before_extend[cell] == held_letter ? 'the table has '+held+', but chaining puts '+chained+' there.'
+			: 'chaining puts both '+held+' and '+chained+' there.')));
+}
+
+// the letters whose removal, one at a time, lets the table extend without a conflict
+function conflict_suspects() {
+	var i,j,cell,suspects = [];
+	for (i=0;i<period;i++) for (j=0;j<26;j++) {
+		cell = c_symbols.charAt(j)+period_row.charAt(i);
+		if (key_before_extend[cell] == '-')
+			continue;
+		Object.assign(quag_key, key_before_extend);
+		quag_key[cell] = '-';
+		try {
+			extend_key();
+			suspects.push(key_letter_text(key_before_extend[cell])+' under '+key_header_letter(j)+' in row '+cell.charAt(1));
+		} catch (e) {
+			// still in conflict without this letter
+		}
+	}
+	Object.assign(quag_key, key_before_extend);
+	return(suspects);
+}
+
+function suspects_text(suspects) {
+	if (suspects.length == 0)
+		return('Removing any single letter does not clear the conflict. Several letters may be wrong, or the crib position, the period or the Quagmire type.');
+	return('Extend runs without a conflict if '+(suspects.length == 1 ? 'this letter' : 'any one of these letters')+' is removed:\n'+suspects.join('\n')
+		+'\n\nOtherwise check the crib position, the period and the Quagmire type.');
+}
+
+// returns the number of letters added, or throws an Error describing the conflict it met
+function extend_key(){
+	var i,j,chain_flag,rect_flag,slide_flag;
+	var total_changes, pass_changes;
 	
 	// get inverse code key, don't  use regular inverse key in case columns were swapped
 	period = parseInt(document.ciphertext.period_entry.value);	
@@ -790,26 +783,30 @@ function extend(){
 	do {
 		pass_changes = 0;
 		if (slide_flag) {
-			flag = slide_rows();
-			if (flag == -1) // array was inconsistent
-				return(false);
-			pass_changes += flag;
+			pass_changes += slide_rows();
 			add_to_inv_code_key();
 		}
-		if (chain_flag) {
-			flag = complete_the_squares();
-			if (flag == -1) // array was inconsistent
-				return(false);
-			pass_changes += flag;
-		}
+		if (chain_flag)
+			pass_changes += complete_the_squares();
 		if (rect_flag) {
 			pass_changes += fill_in_rectangles();
 			add_to_inv_code_key();
 		}
 		total_changes += pass_changes;
 	} while (pass_changes != 0);
-	s  = "there were "+total_changes+" additions to the key table";
-	alert(s);
+	return(total_changes);
+}
+
+function extend(){
+	var total_changes;
+	key_before_extend = Object.assign({}, quag_key);
+	try {
+		total_changes = extend_key();
+	} catch (e) {
+		alert(e.message+'\n\n'+suspects_text(conflict_suspects()));
+		return(false);
+	}
+	alert("there were "+total_changes+" additions to the key table");
 	//xlate();
 	//restore_keyblock(0);
 	restore_original();
