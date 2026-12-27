@@ -3,24 +3,62 @@
 <link rel="shortcut icon" href="Bicon16_alt2.ico">
 <title>Get Caesar Shifts</title>
 <script type="text/javascript">
+var STANDARD_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+var REVERSED_ALPHABET = "ZYXWVUTSRQPONMLKJIHGFEDCBA";
+var typed_alphabet = "";
+
+function toggle_reversed(){
+	var alphabet_box = document.getElementById('alphabet');
+	var reversed = document.getElementById('reversed').checked;
+	if (reversed)
+		typed_alphabet = alphabet_box.value;
+	alphabet_box.value = reversed ? REVERSED_ALPHABET : typed_alphabet;
+	alphabet_box.disabled = reversed;
+}
+
+function is_reversed_alphabet(alpha){
+	return alpha.length == 26 && (REVERSED_ALPHABET+REVERSED_ALPHABET).indexOf(alpha) >= 0;
+}
+
+function decode_with_reversed_alphabet(str){
+	return str.replace(/[A-Z]/g, function(c){
+		return REVERSED_ALPHABET.charAt(STANDARD_ALPHABET.indexOf(c));
+	});
+}
+
+function show_output(text){
+	var output_area = document.getElementById('output_area');
+	output_area.value = text;
+	output_area.style.height = "auto";
+	var border_height = output_area.offsetHeight - output_area.clientHeight;
+	output_area.style.height = (output_area.scrollHeight+border_height)+"px";
+}
+
 function do_calc(){
 	var str, alpha,caesar_shift,out_str,c,n;
 	
 	alpha = document.getElementById('alphabet').value.toUpperCase().replace(/\s/g,"");
 	if (alpha == "")
-		alpha="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		alpha = STANDARD_ALPHABET;
 	for (var i=0;i<alpha.length;i++){
 		if (alpha.indexOf(alpha.charAt(i)) != i) {
-			document.getElementById('output_area').value = "The alphabet contains "+alpha.charAt(i)+" more than once.";
+			show_output("The alphabet contains "+alpha.charAt(i)+" more than once.");
 			return;
 		}
 	}
-	//caesar_shift = 5;
-	caesar_shift = parseInt(document.getElementById('shift_amount').value);
+	var shift_box = document.getElementById('shift_amount');
+	if (!/^\d+$/.test(shift_box.value.trim())) {
+		show_output("The shift for the top line must be a whole number, 0 or greater.");
+		shift_box.focus();
+		return;
+	}
+	caesar_shift = parseInt(shift_box.value);
 	out_str="";
 	
 	str = document.getElementById('input_area').value;
 	str = str.toUpperCase();
+	if (is_reversed_alphabet(alpha))
+		str = decode_with_reversed_alphabet(str);
 	for (var i=0;i<str.length;i++){
 		c = str.charAt(i);
 		n = alpha.indexOf(c);
@@ -42,7 +80,7 @@ function do_calc(){
 		out_str += "\n";
 	}
 	
-	document.getElementById('output_area').value = out_str;
+	show_output(out_str);
 }
 </script>
 </head>
@@ -51,20 +89,36 @@ function do_calc(){
 <div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
 <b>BION's gadgets: Caesar Shift Calculator</b><br><br>
 Version 1.0 (BION, December 2020)<br>
-Version 2.0 (THE BRUIN, December 2026)<br><br>
+Version 2.0 (THE BRUIN, December 2026)
+<ul style="margin:4px 0 16px 0; padding-left:36px;">
+<li>Support optional alphabet</li>
+<li>Special handling of reversed alphabet</li>
+<li>Automatic resizing of output window</li>
+</ul>
 <center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
 </div>
-<h3> Caesar Shift Calculator </h3> <br>
-Directions: Type or paste string into Input box. Set size of shift. Click "Get Caesar Shift" button. <br>
-To shift along a different alphabet, such as a keyed one, enter the whole alphabet in order. Leave it blank for A-Z.
-Characters that are not in the alphabet are left unchanged. <br><br>
+<h3> Caesar Shift Calculator </h3>
+Directions:
+<ul style="max-width:45em;">
+<li>Type or paste a string into the Input box.</li>
+<li>Set the shift for the top output line. All shifts are listed below it.</li>
+<li>Click <b>Perform Caesar Shift</b>.</li>
+</ul>
+Alphabets:
+<ul style="max-width:45em;">
+<li><b>Standard A-Z:</b> leave the Alphabet box blank.</li>
+<li><b>Any other alphabet</b>, such as a keyed one: enter the whole alphabet in order. Characters that are not in the alphabet are left unchanged.</li>
+<li><b>Standard reversed alphabet:</b> check <b>Reversed A-Z</b>, or enter the reversed alphabet yourself, starting at any letter.
+The string is first decoded with A opposite Z, B opposite Y, and so on. The result is then shifted along the reversed alphabet.</li>
+</ul>
 Input:<br>
 <textarea id="input_area" rows = 3 cols=80 >
 </textarea><br>
 Alphabet (optional):<br>
-<input type="text" id="alphabet" size=50 placeholder="ABCDEFGHIJKLMNOPQRSTUVWXYZ" spellcheck="false" autocomplete="off" style="font-family:monospace;"><br><br>
-<input type="button" value="Get Caesar Shift" onclick=do_calc();>
-&nbsp  &nbsp &nbsp Size of shift =>
+<input type="text" id="alphabet" size=50 placeholder="ABCDEFGHIJKLMNOPQRSTUVWXYZ" spellcheck="false" autocomplete="off" style="font-family:monospace;">
+<label><input type="checkbox" id="reversed" autocomplete="off" onclick="toggle_reversed();">Reversed A-Z</label><br><br>
+<input type="button" value="Perform Caesar Shift" onclick=do_calc();>
+&nbsp  &nbsp &nbsp Shift for top line =>
 <input type = text id="shift_amount" value = "5" size = 3 >
 <br><br>
 Caesar-shifted Output:<br>
