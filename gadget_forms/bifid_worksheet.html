@@ -16,7 +16,10 @@
 #keyblock td, #keyblock th { width:24px; height:22px; padding:0; text-align:center; font-weight:normal; }
 #keyblock td { border:2px solid black; }
 .key_cell { background:white; color:blue; }
-.key_cell.selected { background:#80d0ff; }
+[data-pos] { cursor:pointer; }
+.typed { color:green; font-weight:bold; }
+.conflicting { color:black; background:#ffb0b0; text-decoration:line-through; }
+.key_cell.selected, [data-pos].selected { background:#80d0ff; }
 .column_box { background:yellow; }
 </style>
 <script type="text/javascript">
@@ -25,6 +28,7 @@ var symbols="abcdefghiklmnopqrstuvwxyz-"; // no j
 var KEY_SQUARE_SIZE = 5;
 
 var bif_key = {}; // cell name (row then column, counted from 0) to letter
+var typed_letters = []; // plaintext the key does not give yet, as {pos, letter}, oldest first
 var undo_array = [];
 var redo_array = [];
 
@@ -35,6 +39,7 @@ var solving_flag = 0;
 var old_xlation = [];
 
 var selected_cell = null;
+var selected_pos = -1;
 var swapping = false;
 var columns_selected = [];
 
@@ -67,29 +72,42 @@ function empty_key() {
 	load_key_string('-'.repeat(KEY_SQUARE_SIZE*KEY_SQUARE_SIZE));
 }
 
-function reset_key() {
+function clear_work() {
 	empty_key();
+	typed_letters = [];
+}
+
+function reset_key() {
+	clear_work();
 	undo_array = [];
 	redo_array = [];
 }
 
 // undo and redo
 
+function snapshot() {
+	return({ key: key_string(), typed: typed_letters.slice() });
+}
+
+function apply_snapshot(work) {
+	load_key_string(work.key);
+	typed_letters = work.typed.slice();
+	show_key_change();
+}
+
 function update_undo() {
-	undo_array.push(key_string());
+	undo_array.push(snapshot());
 	redo_array = [];
 }
 
 function do_undo() {
-	redo_array.push(key_string());
-	load_key_string(undo_array.pop());
-	show_key_change();
+	redo_array.push(snapshot());
+	apply_snapshot(undo_array.pop());
 }
 
 function do_redo() {
-	undo_array.push(key_string());
-	load_key_string(redo_array.pop());
-	show_key_change();
+	undo_array.push(snapshot());
+	apply_snapshot(redo_array.pop());
 }
 
 function show_key_change() {
@@ -137,6 +155,7 @@ function start_solving() {
 	if (!read_period()) return;
 	data = text;
 	code_array = cipher_letters(text);
+	typed_letters = typed_letters.filter(function(typed) { return(typed.pos < code_array.length); });
 	old_xlation = code_array.map(function() { return('-'); });
 	solving_flag = 1;
 	document.getElementById('start_button').style.display = 'none';
@@ -190,24 +209,149 @@ function get_decrypt() {
 	return(decrypt);
 }
 
+// deducing key letters from typed plaintext
+
+// The row and the column of the plaintext at pos are each a row (axis 0) or column (axis 1) of a
+// ciphertext letter in its period group, so a typed letter equates two pairs of coordinates.
+function typed_equations(typed) {
+	var start = typed.pos-typed.pos % period;
+	var group_length = Math.min(period, code_array.length-start);
+	return([0, 1].map(function(axis) {
+		var place = typed.pos-start+axis*group_length;
+		return([
+			{ letter: typed.letter, axis: axis },
+			{ letter: code_array[start+Math.floor(place/2)].toLowerCase(), axis: place % 2 }
+		]);
+	}));
+}
+
+// the cells each letter could occupy: its own cell once placed, otherwise any empty cell
+function key_candidates() {
+	var cells = cells_by_letter(), candidates = {};
+	var empty_cells = key_cells().filter(function(cell) { return(bif_key[cell] == '-'); });
+	symbols.slice(0, -1).split('').forEach(function(letter) {
+		candidates[letter] = cells[letter] ? [cells[letter]] : empty_cells;
+	});
+	return(candidates);
+}
+
+function apply_equation(candidates, a, b) {
+	function matching(from, to) {
+		return(candidates[from.letter].filter(function(cell) {
+			return(candidates[to.letter].some(function(other) { return(cell.charAt(from.axis) == other.charAt(to.axis)); }));
+		}));
+	}
+	if (a.letter == b.letter)
+		candidates[a.letter] = candidates[a.letter].filter(function(cell) { return(cell.charAt(a.axis) == cell.charAt(b.axis)); });
+	else {
+		candidates[a.letter] = matching(a, b);
+		candidates[b.letter] = matching(b, a);
+	}
+}
+
+// the 25 letters fill the 25 cells, so a letter's only cell is closed to the others, and a cell open to
+// one letter alone must hold it
+function apply_one_letter_per_cell(candidates) {
+	var letters = Object.keys(candidates);
+	letters.forEach(function(letter) {
+		if (candidates[letter].length != 1) return;
+		letters.forEach(function(other) {
+			if (other != letter) candidates[other] = candidates[other].filter(function(cell) { return(cell != candidates[letter][0]); });
+		});
+	});
+	return(key_cells().every(function(cell) {
+		var able = letters.filter(function(letter) { return(candidates[letter].indexOf(cell) != -1); });
+		if (able.length == 1) candidates[able[0]] = [cell];
+		return(able.length > 0);
+	}));
+}
+
+function count_candidates(candidates) {
+	return(Object.keys(candidates).reduce(function(count, letter) { return(count+candidates[letter].length); }, 0));
+}
+
+// the candidates left once every equation holds, or null when they cannot all hold
+function narrow_candidates(known, equations) {
+	var candidates = Object.assign({}, known), before;
+	do {
+		before = count_candidates(candidates);
+		equations.forEach(function(equation) { apply_equation(candidates, equation[0], equation[1]); });
+		if (!apply_one_letter_per_cell(candidates)) return(null);
+		if (Object.keys(candidates).some(function(letter) { return(candidates[letter].length == 0); })) return(null);
+	} while (count_candidates(candidates) < before);
+	return(candidates);
+}
+
+// a typed letter conflicts when it cannot hold together with the key and the letters typed before it
+function check_typed_letters() {
+	var candidates = key_candidates(), equations = [], conflicts = [];
+	// checking them all together is much faster, and is enough unless there is a conflict
+	var all_narrowed = narrow_candidates(candidates, [].concat.apply([], typed_letters.map(typed_equations)));
+	if (all_narrowed) return({ candidates: all_narrowed, conflicts: [] });
+	typed_letters.forEach(function(typed) {
+		var with_typed = equations.concat(typed_equations(typed));
+		var narrowed = narrow_candidates(candidates, with_typed);
+		if (!narrowed) {
+			conflicts.push(typed.pos);
+			return;
+		}
+		candidates = narrowed;
+		equations = with_typed;
+	});
+	return({ candidates: candidates, conflicts: conflicts });
+}
+
+// Typed letters are forgotten once the key gives them, so that clearing a key cell is not undone by them.
+function settle_key() {
+	if (!solving_flag || typed_letters.length == 0) return;
+	var candidates = check_typed_letters().candidates, decrypt;
+	Object.keys(candidates).forEach(function(letter) {
+		if (candidates[letter].length == 1) bif_key[candidates[letter][0]] = letter;
+	});
+	decrypt = get_decrypt();
+	typed_letters = typed_letters.filter(function(typed) { return(decrypt[typed.pos].plaintext != typed.letter); });
+}
+
+function typed_at(pos) {
+	var typed = typed_letters.filter(function(t) { return(t.pos == pos); })[0];
+	return(typed ? typed.letter : '-');
+}
+
+function place_plaintext_letter(pos, letter) {
+	if (letter == get_decrypt()[pos].plaintext) letter = '-';
+	if (letter == typed_at(pos)) return;
+	update_undo();
+	typed_letters = typed_letters.filter(function(typed) { return(typed.pos != pos); });
+	if (letter != '-') typed_letters.push({ pos: pos, letter: letter });
+	if (letter != '-') settle_key();
+}
+
 function coordinate_label(coordinate) {
 	return(coordinate == '-' ? '.' : Number(coordinate)+1);
 }
 
-function letter_html(letter, pos, color) {
-	return('<span data-tip="Position '+(pos+1)+'" style="color:'+color+'">'+letter+'</span>');
+function plaintext_html(pos, plaintext, conflicts) {
+	var letter = typed_at(pos), names = [], tip = 'Position '+(pos+1);
+	var color = plaintext == old_xlation[pos] ? 'blue' : 'red';
+	if (letter == '-' || letter == plaintext) letter = plaintext;
+	else {
+		color = '';
+		names.push(conflicts.indexOf(pos) == -1 ? 'typed' : 'conflicting');
+		tip += conflicts.indexOf(pos) == -1 ? ': typed, but its place in the key is not settled yet'
+			: ': contradicts the key table, the period or a letter typed earlier';
+	}
+	if (pos == selected_pos) names.push('selected');
+	return('<span data-pos="'+pos+'" data-tip="'+tip+'" class="'+names.join(' ')+'" style="color:'+color+'">'+letter+'</span>');
 }
 
-function group_html(start, end, decrypt, show_work) {
+function group_html(start, end, decrypt, conflicts, show_work) {
 	var group = decrypt.slice(start, end);
-	var lines = [group.map(function(d, k) { return(letter_html(code_array[start+k], start+k, 'black')); })];
+	var lines = [group.map(function(d, k) { return('<span data-tip="Position '+(start+k+1)+'">'+code_array[start+k]+'</span>'); })];
 	if (show_work) {
 		lines.push(group.map(function(d) { return(coordinate_label(d.row)); }));
 		lines.push(group.map(function(d) { return(coordinate_label(d.column)); }));
 	}
-	lines.push(group.map(function(d, k) {
-		return(letter_html(d.plaintext, start+k, d.plaintext == old_xlation[start+k] ? 'blue' : 'red'));
-	}));
+	lines.push(group.map(function(d, k) { return(plaintext_html(start+k, d.plaintext, conflicts)); }));
 	return('<div class="period_group">'+lines.map(function(line) { return(line.join(' ')); }).join('\n')+'</div>');
 }
 
@@ -220,10 +364,10 @@ function cipher_box() {
 
 function xlate() {
 	if (!solving_flag) return;
-	var decrypt = get_decrypt(), groups = '';
+	var decrypt = get_decrypt(), conflicts = check_typed_letters().conflicts, groups = '';
 	var show_work = document.getElementById('show_work').checked;
 	for (var start=0;start<code_array.length;start+=period)
-		groups += group_html(start, start+period, decrypt, show_work);
+		groups += group_html(start, start+period, decrypt, conflicts, show_work);
 	old_xlation = decrypt.map(function(d) { return(d.plaintext); });
 	cipher_box().innerHTML = groups;
 }
@@ -254,9 +398,15 @@ function restore_keyblock() {
 	document.getElementById('redo_button').disabled = redo_array.length == 0;
 }
 
+function plaintext_element(pos) {
+	return(document.querySelector('[data-pos="'+pos+'"]'));
+}
+
 function clear_selection() {
 	if (selected_cell) selected_cell.classList.remove('selected');
+	if (selected_pos != -1) plaintext_element(selected_pos).classList.remove('selected');
 	selected_cell = null;
+	selected_pos = -1;
 }
 
 function select_key_cell(element) {
@@ -265,25 +415,51 @@ function select_key_cell(element) {
 	element.classList.add('selected');
 }
 
+// does nothing past either end of the plaintext
+function select_plaintext(pos) {
+	if (pos < 0 || pos >= code_array.length) return;
+	clear_selection();
+	document.activeElement.blur();
+	selected_pos = pos;
+	plaintext_element(pos).classList.add('selected');
+	plaintext_element(pos).scrollIntoView({ block: 'nearest' });
+}
+
 function place_key_letter(cell, letter) {
 	update_undo();
 	if (letter != '-')
 		key_cells().forEach(function(old_cell) { if (bif_key[old_cell] == letter) bif_key[old_cell] = '-'; });
 	bif_key[cell] = letter;
+	if (letter != '-') settle_key();
 	show_key_change();
 }
 
+// the selection moves along the plaintext so words can be typed in one go
+function type_plaintext_letter(key, letter) {
+	if (key == 'Backspace') select_plaintext(selected_pos-1);
+	var pos = selected_pos;
+	place_plaintext_letter(pos, letter);
+	show_key_change();
+	if (key != 'Backspace' && key != 'Delete') select_plaintext(pos+1);
+}
+
 function type_letter(e) {
-	if (!selected_cell || e.ctrlKey || e.altKey || e.metaKey || e.target != document.body) return;
+	if ((!selected_cell && selected_pos == -1) || e.ctrlKey || e.altKey || e.metaKey || e.target != document.body) return;
 	if (e.key == 'Escape') {
 		clear_selection();
+		return;
+	}
+	if (selected_pos != -1 && (e.key == 'ArrowLeft' || e.key == 'ArrowRight')) {
+		e.preventDefault();
+		select_plaintext(selected_pos+(e.key == 'ArrowLeft' ? -1 : 1));
 		return;
 	}
 	var letter = ['Delete', 'Backspace', ' '].indexOf(e.key) != -1 ? '-' : e.key.toLowerCase();
 	if (letter == 'j') letter = 'i';
 	if (letter.length != 1 || symbols.indexOf(letter) == -1) return;
 	e.preventDefault();
-	place_key_letter(selected_cell.dataset.cell, letter);
+	if (selected_cell) place_key_letter(selected_cell.dataset.cell, letter);
+	else type_plaintext_letter(e.key, letter);
 }
 document.addEventListener('keydown', type_letter);
 
@@ -292,6 +468,10 @@ function selectmouse(e) {
 	if (e.target.dataset.cell) {
 		e.preventDefault();
 		select_key_cell(e.target);
+	}
+	else if (e.target.dataset.pos) {
+		e.preventDefault();
+		select_plaintext(Number(e.target.dataset.pos));
 	}
 	else if (e.target.dataset.column) {
 		e.preventDefault();
@@ -341,7 +521,7 @@ function do_swap() {
 
 function start_over() {
 	update_undo();
-	empty_key();
+	clear_work();
 	show_key_change();
 }
 
@@ -365,6 +545,7 @@ function save_to_disk() {
 		localStorage.setItem("bifid.cipher", data);
 		localStorage.setItem("bifid.period", period);
 		localStorage.setItem("bifid.key", key_string());
+		localStorage.setItem("bifid.typed", JSON.stringify(typed_letters));
 	} catch (e) {
 		alert('Work not saved: '+e.message);
 		return;
@@ -372,12 +553,26 @@ function save_to_disk() {
 	alert("Work saved on disk");
 }
 
+// the typed letters written in str, or null when it is damaged
+function parse_typed_letters(str, cipher_length) {
+	try {
+		var typed = JSON.parse(str);
+		var valid = typed.every(function(t) {
+			return(Number.isInteger(t.pos) && t.pos >= 0 && t.pos < cipher_length && /^[a-ik-z]$/.test(t.letter));
+		});
+		return(valid ? typed : null);
+	} catch (e) {
+		return(null);
+	}
+}
+
 function get_from_disk() {
-	var cipher, saved_period, key;
+	var cipher, saved_period, key, typed;
 	try {
 		cipher = localStorage.getItem("bifid.cipher");
 		saved_period = localStorage.getItem("bifid.period");
 		key = localStorage.getItem("bifid.key");
+		typed = localStorage.getItem("bifid.typed");
 	} catch (e) {
 		alert('Work not retrieved: '+e.message);
 		return;
@@ -390,6 +585,12 @@ function get_from_disk() {
 	reset_key();
 	if (is_key_string(key)) load_key_string(key);
 	else alert('The saved key table is missing or damaged. The cipher was loaded with a blank key table.');
+	// work saved before plaintext could be typed has none
+	if (typed != null) {
+		typed = parse_typed_letters(typed, cipher_letters(cipher).length);
+		if (typed) typed_letters = typed;
+		else alert('The saved typed plaintext is damaged. The cipher was loaded without it.');
+	}
 	restore_keyblock();
 	period = parse_period(saved_period);
 	show_period();
@@ -403,6 +604,7 @@ function clear_disk() {
 		localStorage.removeItem("bifid.cipher");
 		localStorage.removeItem("bifid.period");
 		localStorage.removeItem("bifid.key");
+		localStorage.removeItem("bifid.typed");
 	} catch (e) {
 		alert('Work not cleared: '+e.message);
 		return;
@@ -446,7 +648,8 @@ document.addEventListener('mousedown', hide_tooltip);
 Version 1.0 (BION, December 2020)<br>
 Version 2.0 (THE BRUIN, December 2026)
 <ul style="margin:4px 0 16px 0; padding-left:36px;">
-<li>Keyboard entry of key letters</li>
+<li>Keyboard entry of plaintext and key letters</li>
+<li>Key letters filled in from typed plaintext</li>
 <li>Period can be changed while solving</li>
 <li>J in the ciphertext read as I</li>
 <li>Start over can be undone</li>
@@ -464,11 +667,18 @@ Version 2.0 (THE BRUIN, December 2026)
 <INPUT type=button id=start_button value="Start solving" onclick="start_solving()" data-tip="Split the ciphertext into period groups and start solving" >
 <label style="margin-left:40px;"><INPUT type=checkbox id=show_work autocomplete="off" onclick="xlate()" checked > Show coordinates</label>
 </div>
-Click a key table cell, then:
+Click a plaintext letter or a key table cell, then:
 <ul style="margin:4px 0 16px 0;">
 <li>Type a letter to enter it.</li>
 <li>Press Delete, Backspace, hyphen or Space to clear it.</li>
 <li>Press Escape to cancel the selection.</li>
+</ul>
+In the plaintext:
+<ul style="margin:4px 0 16px 0;">
+<li>The selection moves on as you type. Backspace steps back, and the Left and Right arrows move without changing anything.</li>
+<li>Every key letter that your typing settles is filled in; Undo takes them all back together.</li>
+<li><span class="typed">Green</span> letters are not settled yet, and <span class="conflicting">struck out</span> letters contradict the key table, the period or a letter typed earlier.</li>
+<li>Only green and struck out letters can be cleared here. The others come from the key table.</li>
 </ul>
 Key Table:<br>
 <!-- mark off space for key block -->
@@ -477,12 +687,12 @@ Key Table:<br>
 <!-- mark off space for buttons -->
 <div style="float:left; margin-left:50px; margin-top:30px;">
 <div id="button_actions">
-<INPUT onclick="start_over()" type=button value="Start over" data-tip="Empty the key table, keeping the ciphertext and period" >
+<INPUT onclick="start_over()" type=button value="Start over" data-tip="Empty the key table and the typed plaintext, keeping the ciphertext and period" >
 <INPUT onclick="erase_cipher()" type=button value="Erase cipher" data-tip="Erase the ciphertext and all work on it" >
-<INPUT onclick="do_undo()" id=undo_button type=button value="Undo" autocomplete="off" style="margin-left:40px;" data-tip="Undo the last change to the key table" >
+<INPUT onclick="do_undo()" id=undo_button type=button value="Undo" autocomplete="off" style="margin-left:40px;" data-tip="Undo the last change" >
 <INPUT onclick="do_redo()" id=redo_button type=button value="Redo" autocomplete="off" data-tip="Redo the last undone change" >
 <br><br>
-<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period and key table in this browser" >
+<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table and typed plaintext in this browser" >
 <INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
 <INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
 <br><br><br>
