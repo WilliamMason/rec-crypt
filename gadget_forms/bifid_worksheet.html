@@ -1046,6 +1046,24 @@ function get_from_disk() {
 	else alert('The saved period is missing or damaged. Enter the period to go on.');
 }
 
+// failing to remember the choice is harmless, so storage errors are ignored; Clear work from disk leaves it alone
+function instructions_wanted() {
+	try { return(localStorage.getItem('bifid.instructions') != 'hidden'); }
+	catch (e) { return(true); }
+}
+
+function show_instructions(shown) {
+	document.getElementById('instructions').style.display = shown ? '' : 'none';
+	document.getElementById('instructions_button').value = shown ? 'Hide instructions' : 'Show instructions';
+}
+
+function toggle_instructions() {
+	var shown = document.getElementById('instructions').style.display == 'none';
+	show_instructions(shown);
+	try { localStorage.setItem('bifid.instructions', shown ? 'shown' : 'hidden'); }
+	catch (e) {}
+}
+
 function clear_disk() {
 	try {
 		localStorage.removeItem("bifid.cipher");
@@ -1109,6 +1127,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Rows can be swapped as well as columns</li>
 <li>Start over can be undone</li>
 <li>Auto-sizing cipher box and resizable worksheet area</li>
+<li>Shorter instructions that can be hidden</li>
 <li>Position and button tooltips</li>
 <li>More reliable save and retrieve</li>
 </ul>
@@ -1123,28 +1142,17 @@ Version 2.0 (THE BRUIN, December 2026)
 <label style="margin-left:40px;"><INPUT type=checkbox id=show_work autocomplete="off" onclick="xlate()" checked > Show coordinates</label>
 <label style="margin-left:40px;" data-tip="A 6x6 key holds the 26 letters and the digits 0 to 9. It is chosen by itself when the ciphertext has a digit, and can be changed only before solving starts."><INPUT type=checkbox id=six_by_six autocomplete="off" > 6x6 key (letters and digits)</label>
 </div>
-Click a plaintext letter or a key table cell, then:
-<ul style="margin:4px 0 16px 0;">
-<li>Type a letter to enter it.</li>
-<li>Press Delete, Backspace, hyphen or Space to clear it.</li>
-<li>Press Escape to cancel the selection.</li>
+<div id="instructions_area">
+<INPUT type=button id=instructions_button onclick="toggle_instructions()" data-tip="The worksheet remembers whether you keep the instructions open" >
+<ul id="instructions" style="margin:6px 0 16px 0;">
+<li>Click a plaintext letter or a key table cell and type a letter. Delete, Backspace, hyphen or Space clear it, Escape cancels, and the arrows move along the plaintext.</li>
+<li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
+<li>Click a J's letter or corner box to see where it came from.</li>
+<li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
+<li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
+<li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js. Red marks a contradiction: point at it to see why.</li>
 </ul>
-In the plaintext:
-<ul style="margin:4px 0 16px 0;">
-<li>The selection moves on as you type. Backspace steps back, and the Left and Right arrows move without changing anything.</li>
-<li>The letters you type are your tip, and each makes equalities that appear as Js beside the key table.</li>
-<li><span class="typed">Green</span> letters are typed and not given by the key table yet, <span class="tip">underlined</span> ones are typed and given by it, and <span class="conflicting">struck out</span> ones contradict it.</li>
-<li>Only typed letters can be cleared here. The others come from the key table.</li>
-</ul>
-In the Js:
-<ul style="margin:4px 0 16px 0;">
-<li>Click a letter to see where it came from in the ciphertext, or the corner box to see the whole J.</li>
-<li>Drag a J onto another J to merge them, or use Merge Js.</li>
-<li>Right-click a J's corner box, or use Split Js, to split it back into the two-letter Js it was made of.</li>
-<li>Drag a J onto a row or column label of the key table to number it, and back into the Js to take the number off. Placing one of its letters in the key table numbers it too.</li>
-<li>A letter whose row and column both come from numbered Js is filled in for you, in <span style="color:#a000a0;">purple</span>.</li>
-<li>Contradictions are marked in red. Point at one to see what is wrong.</li>
-</ul>
+</div>
 <div id="worksheet">
 <div>Key Table:<div id="keyblock"></div></div>
 <div>Js:<div id="jpanel"></div></div>
@@ -1188,6 +1196,7 @@ Each splits back into the two-letter Js it was made of.<br><br>
 <div id="j_menu"><INPUT type=button value="Split" onclick="split_from_menu()" data-tip="Split this J back into the two-letter Js it was made of" ></div>
 <div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 <script type="text/javascript">
+show_instructions(instructions_wanted());
 reset_key();
 restore_keyblock();
 restore_jpanel();
