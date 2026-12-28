@@ -217,8 +217,22 @@ function read_period() {
 	return(true);
 }
 
+// the confirm box takes the focus from the period box, which fires its change event a second time
+var confirming_period = false;
+
 function change_period() {
-	if (solving_flag && document.getElementById('period_entry').value != period && read_period()) redraw();
+	var entry = document.getElementById('period_entry');
+	if (!solving_flag || entry.value == period || confirming_period) return;
+	if (parse_period(entry.value) && js.some(function(j) { return(j.equalities.length > 1 || j.number); })) {
+		confirming_period = true;
+		var go_on = confirm('Changing the period changes every equality your tip gives, so all your merged Js and J numbers will be lost. Undo cannot bring them back.\n\nChange the period anyway?');
+		confirming_period = false;
+		if (!go_on) {
+			show_period();
+			return;
+		}
+	}
+	if (read_period()) redraw();
 }
 
 function period_key(e) {
