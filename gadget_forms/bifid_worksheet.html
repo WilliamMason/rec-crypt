@@ -77,6 +77,15 @@ var drag_source = -1;
 var drop_element = null;
 var menu_j = -1;
 
+// The Cryptogram prints zero as a slashed O so it is not taken for the letter O; the worksheet does the same
+var ZERO = '\u00d8';
+function shown(symbols) {
+	return(symbols.replace(/0/g, ZERO));
+}
+function read_zeroes(text) {
+	return(text.replace(/[\u00d8\u00f8]/g, '0'));
+}
+
 function alphabet() {
 	return(ALPHABETS[key_size]);
 }
@@ -168,7 +177,7 @@ function input_ok(ciphertext) {
 	solving_flag = 0;
 	document.getElementById('outputblock').innerHTML = 'Ciphertext: (Type or paste cipher into this box, then enter the period and press Enter)<BR>'
 		+'<TEXTAREA id=cipher_place rows=3 cols=90></TEXTAREA>';
-	document.getElementById('cipher_place').value = ciphertext;
+	document.getElementById('cipher_place').value = shown(ciphertext);
 	document.getElementById('six_by_six').disabled = false;
 	document.getElementById('start_button').style.display = '';
 	fit_cipher_box();
@@ -179,7 +188,15 @@ function fit_cipher_box() {
 	box.style.height = 'auto';
 	box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight)+'px'; // textarea height includes its border
 }
-document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
+document.addEventListener('input', function(e) {
+	if (e.target.id != 'cipher_place') return;
+	var box = e.target, caret = box.selectionStart;
+	if (box.value.indexOf('0') != -1) {
+		box.value = shown(box.value);
+		box.setSelectionRange(caret, caret);
+	}
+	fit_cipher_box();
+});
 
 function cipher_letters(text) {
 	if (key_size == 6) return(text.toUpperCase().replace(/[^A-Z0-9]/g, '').split(''));
@@ -206,7 +223,7 @@ function show_period() {
 }
 
 function start_solving() {
-	var text = document.getElementById('cipher_place').value;
+	var text = read_zeroes(document.getElementById('cipher_place').value);
 	var size = document.getElementById('six_by_six').checked || /\d/.test(text) ? 6 : 5;
 	if (!/[A-Za-z0-9]/.test(text)) {
 		alert('Type or paste a cipher into the box first.');
@@ -397,7 +414,7 @@ function work_out() {
 			problem('js', index, 'Numbered both '+numbers[index].join(' and ')+' by the key');
 			arm_coordinates(a).forEach(function(coordinate) {
 				var cell = placed[coordinate.charAt(0)];
-				if (cell) problem('cells', cell, coordinate.charAt(0).toUpperCase()+' is placed here, but its J is numbered '+numbers[index].join(' and '));
+				if (cell) problem('cells', cell, shown(coordinate.charAt(0).toUpperCase())+' is placed here, but its J is numbered '+numbers[index].join(' and '));
 			});
 		}
 		if (numbers[index].length != 1) return;
@@ -413,7 +430,7 @@ function work_out() {
 		if (numbers_of[coordinate].length > 1) {
 			listed.forEach(function(j, index) {
 				if (numbers[index].length == 1 && arm_coordinates(arms[index]).indexOf(coordinate) != -1)
-					problem('js', index, letter.toUpperCase()+"'s "+axis+' is also in a J with another number');
+					problem('js', index, shown(letter.toUpperCase())+"'s "+axis+' is also in a J with another number');
 			});
 			return;
 		}
@@ -430,7 +447,7 @@ function work_out() {
 		var rows = numbers_of[letter+'0'] || [], columns = numbers_of[letter+'1'] || [];
 		if (placed[letter] || rows.length != 1 || columns.length != 1) return;
 		var cell = cell_name(rows[0]-1, columns[0]-1), other = bif_key[cell] != '-' ? bif_key[cell] : forced[cell];
-		if (other) problem('cells', cell, 'The numbered Js put both '+other.toUpperCase()+' and '+letter.toUpperCase()+' here');
+		if (other) problem('cells', cell, 'The numbered Js put both '+shown(other.toUpperCase())+' and '+shown(letter.toUpperCase())+' here');
 		else forced[cell] = letter;
 	});
 	return({ numbers: numbers, labels: labels, forced: forced, problems: problems });
@@ -513,7 +530,7 @@ function plaintext_html(pos, plaintext, mark) {
 	else if (plaintext != letter) {
 		color = '';
 		names.push('conflicting');
-		tip += ': typed, but the key table gives '+plaintext;
+		tip += ': typed, but the key table gives '+shown(plaintext);
 	}
 	else {
 		names.push('tip');
@@ -521,14 +538,14 @@ function plaintext_html(pos, plaintext, mark) {
 	}
 	if (mark) names.push(mark);
 	if (pos == selected_pos) names.push('selected');
-	return('<span data-pos="'+pos+'" data-tip="'+tip+'" class="'+names.join(' ')+'" style="color:'+color+'">'+letter+'</span>');
+	return('<span data-pos="'+pos+'" data-tip="'+tip+'" class="'+names.join(' ')+'" style="color:'+color+'">'+shown(letter)+'</span>');
 }
 
 function group_html(start, end, decrypt, show_work, marks) {
 	var group = decrypt.slice(start, end);
 	var lines = [group.map(function(d, k) {
 		var mark = marks.ciphertext[start+k];
-		return('<span data-tip="Position '+(start+k+1)+'"'+(mark ? ' class="'+mark+'"' : '')+'>'+code_array[start+k]+'</span>');
+		return('<span data-tip="Position '+(start+k+1)+'"'+(mark ? ' class="'+mark+'"' : '')+'>'+shown(code_array[start+k])+'</span>');
 	})];
 	if (show_work) [0, 1].forEach(function(axis) {
 		lines.push(group.map(function(d, k) { return(coordinate_html(axis == 0 ? d.row : d.column, marks.coordinates[(start+k)+'.'+axis])); }));
@@ -562,7 +579,7 @@ function label_html(letters, axis, k, work, key) {
 	var problems = work.problems[axis+'s'][k];
 	var placed = cells_by_letter(key);
 	var html = letters.map(function(letter) {
-		return(placed[letter] ? '<span class="label_placed">'+letter.toUpperCase()+'</span>' : letter.toUpperCase());
+		return(placed[letter] ? '<span class="label_placed">'+shown(letter.toUpperCase())+'</span>' : shown(letter.toUpperCase()));
 	}).join(axis == 'row' ? '' : '<br>');
 	var tip = problems ? problems.join('. ') : 'Drag a J here to number it '+(k+1);
 	return('<th class="'+axis+'_label'+(problems ? ' label_problem' : '')+'" data-label="'+(k+1)+'" data-tip="'+tip+'">'
@@ -576,7 +593,7 @@ function key_cell_html(cell, work, key) {
 		tips = tips.concat(['Filled in from the numbered Js']);
 	}
 	if (work.problems.cells[cell]) names.push('problem');
-	return('<td class="'+names.join(' ')+'" data-cell="'+cell+'"'+(tips.length ? ' data-tip="'+tips.join('. ')+'"' : '')+'>'+key[cell]+'</td>');
+	return('<td class="'+names.join(' ')+'" data-cell="'+cell+'"'+(tips.length ? ' data-tip="'+tips.join('. ')+'"' : '')+'>'+shown(key[cell])+'</td>');
 }
 
 function restore_keyblock() {
@@ -661,6 +678,7 @@ function type_letter(e) {
 	}
 	var letter = ['Delete', 'Backspace', ' '].indexOf(e.key) != -1 ? '-' : e.key.toLowerCase();
 	if (letter == 'j' && key_size == 5) letter = 'i';
+	letter = read_zeroes(letter);
 	if (letter.length != 1 || (alphabet()+'-').indexOf(letter) == -1) return;
 	e.preventDefault();
 	if (selected_cell) place_key_letter(selected_cell.dataset.cell, letter);
@@ -743,7 +761,7 @@ function j_html(j, index, equalities, work, placed) {
 	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(index, letter, 0)); }).join('')
 		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+'" data-corner="1"'
 		+' data-tip="Click to show where this J came from. Drag the J onto another J to merge them, or onto a key label to number it; right-click here to split it.">'
-		+arms.diagonal.join('').toUpperCase()+'</td>'
+		+shown(arms.diagonal.join('').toUpperCase())+'</td>'
 		+'<td class="j_number" data-corner="1" data-tip="'+number_tip+'">'+(numbers.join(',') || (problems ? '!' : ''))+'</td></tr>';
 	return('<div class="j'+(problems ? ' j_problem' : '')+(done ? ' j_done' : '')+'" draggable="true" data-j="'+index+'">'
 		+pick_box_html(index)+'<table>'+s+'</table></div>');
@@ -753,7 +771,7 @@ function j_letter_html(index, letter, axis) {
 	var coordinate = letter+axis;
 	var letter_traced = traced && traced.j == index && traced.coordinate == coordinate;
 	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+'" data-coordinate="'+coordinate+'"'
-		+' data-tip="Click to show where this letter came from">'+letter.toUpperCase()+'</td>');
+		+' data-tip="Click to show where this letter came from">'+shown(letter.toUpperCase())+'</td>');
 }
 
 function pick_box_html(index) {
@@ -1080,6 +1098,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Period can be changed while solving</li>
 <li>J in the ciphertext read as I</li>
 <li>6x6 keys with letters and digits</li>
+<li>Zero shown as &Oslash;, as in The Cryptogram</li>
 <li>Start over can be undone</li>
 <li>Auto-sizing cipher box and resizable worksheet area</li>
 <li>Position and button tooltips</li>
