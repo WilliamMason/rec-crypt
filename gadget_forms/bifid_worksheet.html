@@ -50,8 +50,8 @@
 </style>
 <script type="text/javascript">
 
-var symbols="abcdefghiklmnopqrstuvwxyz-"; // no j
-var KEY_SQUARE_SIZE = 5;
+var ALPHABETS = { 5: 'abcdefghiklmnopqrstuvwxyz', 6: 'abcdefghijklmnopqrstuvwxyz0123456789' }; // 5x5 has no j
+var key_size = 5;
 
 var bif_key = {}; // cell name (row then column, counted from 0) to letter
 var typed_letters = []; // plaintext the key does not give yet, as {pos, letter}, oldest first
@@ -77,10 +77,14 @@ var drag_source = -1;
 var drop_element = null;
 var menu_j = -1;
 
+function alphabet() {
+	return(ALPHABETS[key_size]);
+}
+
 function key_cells() {
 	var cells = [];
-	for (var row=0;row<KEY_SQUARE_SIZE;row++)
-		for (var column=0;column<KEY_SQUARE_SIZE;column++)
+	for (var row=0;row<key_size;row++)
+		for (var column=0;column<key_size;column++)
 			cells.push(cell_name(row, column));
 	return(cells);
 }
@@ -98,12 +102,12 @@ function load_key_string(str) {
 }
 
 function is_key_string(str) {
-	return(str != null && str.length == KEY_SQUARE_SIZE*KEY_SQUARE_SIZE &&
-		str.split('').every(function(c) { return(symbols.indexOf(c) != -1); }));
+	return(str != null && str.length == key_size*key_size &&
+		str.split('').every(function(c) { return((alphabet()+'-').indexOf(c) != -1); }));
 }
 
 function empty_key() {
-	load_key_string('-'.repeat(KEY_SQUARE_SIZE*KEY_SQUARE_SIZE));
+	load_key_string('-'.repeat(key_size*key_size));
 }
 
 function clear_work() {
@@ -165,6 +169,7 @@ function input_ok(ciphertext) {
 	document.getElementById('outputblock').innerHTML = 'Ciphertext: (Type or paste cipher into this box, then enter the period and press Enter)<BR>'
 		+'<TEXTAREA id=cipher_place rows=3 cols=90></TEXTAREA>';
 	document.getElementById('cipher_place').value = ciphertext;
+	document.getElementById('six_by_six').disabled = false;
 	document.getElementById('start_button').style.display = '';
 	fit_cipher_box();
 }
@@ -177,7 +182,18 @@ function fit_cipher_box() {
 document.addEventListener('input', function(e) { if (e.target.id == 'cipher_place') fit_cipher_box(); });
 
 function cipher_letters(text) {
+	if (key_size == 6) return(text.toUpperCase().replace(/[^A-Z0-9]/g, '').split(''));
 	return(text.toUpperCase().replace(/J/g, 'I').replace(/[^A-Z]/g, '').split(''));
+}
+
+// the key size is settled when solving starts: 6x6 when the ciphertext has a digit or the box is ticked
+function set_key_size(size) {
+	var box = document.getElementById('six_by_six');
+	box.checked = size == 6;
+	box.disabled = true;
+	if (size == key_size) return;
+	key_size = size;
+	reset_key();
 }
 
 // the period written in str, or 0 when it is not a whole number above zero
@@ -191,11 +207,13 @@ function show_period() {
 
 function start_solving() {
 	var text = document.getElementById('cipher_place').value;
-	if (cipher_letters(text).length == 0) {
+	var size = document.getElementById('six_by_six').checked || /\d/.test(text) ? 6 : 5;
+	if (!/[A-Za-z0-9]/.test(text)) {
 		alert('Type or paste a cipher into the box first.');
 		return;
 	}
 	if (!read_period()) return;
+	set_key_size(size);
 	data = text;
 	code_array = cipher_letters(text);
 	typed_letters = typed_letters.filter(function(typed) { return(typed.pos < code_array.length); });
@@ -354,7 +372,7 @@ function add_once(list, item) {
 // letters the solver placed; the letters forced placement fills in, where a letter's row and column
 // both come from numbered Js; the key labels; and every contradiction, by where it is marked.
 function work_out() {
-	var equalities = tip_equalities(), placed = cells_by_letter(bif_key), n = KEY_SQUARE_SIZE;
+	var equalities = tip_equalities(), placed = cells_by_letter(bif_key), n = key_size;
 	var listed = solving_flag ? js : []; // saved Js wait for the period before their equalities are known
 	var problems = { js: {}, cells: {}, rows: {}, columns: {} };
 	function problem(where, index, message) {
@@ -408,7 +426,7 @@ function work_out() {
 		});
 	});
 	var forced = {};
-	symbols.slice(0, -1).split('').forEach(function(letter) {
+	alphabet().split('').forEach(function(letter) {
 		var rows = numbers_of[letter+'0'] || [], columns = numbers_of[letter+'1'] || [];
 		if (placed[letter] || rows.length != 1 || columns.length != 1) return;
 		var cell = cell_name(rows[0]-1, columns[0]-1), other = bif_key[cell] != '-' ? bif_key[cell] : forced[cell];
@@ -564,18 +582,18 @@ function key_cell_html(cell, work, key) {
 function restore_keyblock() {
 	var work = work_out(), key = current_key(work), column;
 	var s = '<table><tr><th></th><th></th>';
-	for (column=0;column<KEY_SQUARE_SIZE;column++) s += label_html(work.labels.columns[column], 'column', column, work, key);
+	for (column=0;column<key_size;column++) s += label_html(work.labels.columns[column], 'column', column, work, key);
 	s += '</tr><tr><th></th><th></th>';
-	for (column=0;column<KEY_SQUARE_SIZE;column++) s += '<th>'+(column+1)+'</th>';
+	for (column=0;column<key_size;column++) s += '<th>'+(column+1)+'</th>';
 	s += '</tr>';
-	for (var row=0;row<KEY_SQUARE_SIZE;row++) {
+	for (var row=0;row<key_size;row++) {
 		s += '<tr>'+label_html(work.labels.rows[row], 'row', row, work, key)+'<th>'+(row+1)+'</th>';
-		for (column=0;column<KEY_SQUARE_SIZE;column++) s += key_cell_html(cell_name(row, column), work, key);
+		for (column=0;column<key_size;column++) s += key_cell_html(cell_name(row, column), work, key);
 		s += '</tr>';
 	}
 	if (swapping) {
 		s += '<tr><th></th><th></th>';
-		for (column=0;column<KEY_SQUARE_SIZE;column++)
+		for (column=0;column<key_size;column++)
 			s += '<td class="column_box" data-column="'+column+'">'+(columns_selected.indexOf(column) == -1 ? '' : 'X')+'</td>';
 		s += '</tr>';
 	}
@@ -642,8 +660,8 @@ function type_letter(e) {
 		return;
 	}
 	var letter = ['Delete', 'Backspace', ' '].indexOf(e.key) != -1 ? '-' : e.key.toLowerCase();
-	if (letter == 'j') letter = 'i';
-	if (letter.length != 1 || symbols.indexOf(letter) == -1) return;
+	if (letter == 'j' && key_size == 5) letter = 'i';
+	if (letter.length != 1 || (alphabet()+'-').indexOf(letter) == -1) return;
 	e.preventDefault();
 	if (selected_cell) place_key_letter(selected_cell.dataset.cell, letter);
 	else type_plaintext_letter(e.key, letter);
@@ -697,9 +715,9 @@ function do_swap() {
 	}
 	var a = columns_selected[0], b = columns_selected[1], k;
 	update_undo();
-	for (k=0;k<KEY_SQUARE_SIZE;k++) swap_cells(cell_name(k, a), cell_name(k, b));
+	for (k=0;k<key_size;k++) swap_cells(cell_name(k, a), cell_name(k, b));
 	// must also swap corresponding rows to keep same plaintext
-	for (k=0;k<KEY_SQUARE_SIZE;k++) swap_cells(cell_name(a, k), cell_name(b, k));
+	for (k=0;k<key_size;k++) swap_cells(cell_name(a, k), cell_name(b, k));
 	js.forEach(function(j) {
 		if (j.number == a+1) j.number = b+1;
 		else if (j.number == b+1) j.number = a+1;
@@ -916,6 +934,7 @@ function save_to_disk() {
 	try {
 		localStorage.setItem("bifid.cipher", data);
 		localStorage.setItem("bifid.period", period);
+		localStorage.setItem("bifid.size", key_size);
 		localStorage.setItem("bifid.key", key_string());
 		localStorage.setItem("bifid.typed", JSON.stringify(typed_letters));
 		localStorage.setItem("bifid.js", JSON.stringify(js));
@@ -926,12 +945,16 @@ function save_to_disk() {
 	alert("Work saved on disk");
 }
 
+function is_symbol(str) {
+	return(typeof str == 'string' && str.length == 1 && alphabet().indexOf(str) != -1);
+}
+
 // the typed letters written in str, or null when it is damaged
 function parse_typed_letters(str, cipher_length) {
 	try {
 		var typed = JSON.parse(str);
 		var valid = typed.every(function(t) {
-			return(Number.isInteger(t.pos) && t.pos >= 0 && t.pos < cipher_length && /^[a-ik-z]$/.test(t.letter));
+			return(Number.isInteger(t.pos) && t.pos >= 0 && t.pos < cipher_length && is_symbol(t.letter));
 		});
 		return(valid ? typed : null);
 	} catch (e) {
@@ -944,8 +967,8 @@ function parse_js(str) {
 	try {
 		var saved = JSON.parse(str);
 		var valid = Array.isArray(saved) && saved.every(function(j) {
-			return(Array.isArray(j.equalities) && j.equalities.every(function(name) { return(/^[a-ik-z][01]=[a-ik-z][01]$/.test(name)); })
-				&& Number.isInteger(j.number) && j.number >= 0 && j.number <= KEY_SQUARE_SIZE);
+			return(Array.isArray(j.equalities) && j.equalities.every(function(name) { return(/^.[01]=.[01]$/.test(name) && is_symbol(name.charAt(0)) && is_symbol(name.charAt(3))); })
+				&& Number.isInteger(j.number) && j.number >= 0 && j.number <= key_size);
 		});
 		return(valid ? saved : null);
 	} catch (e) {
@@ -954,10 +977,11 @@ function parse_js(str) {
 }
 
 function get_from_disk() {
-	var cipher, saved_period, key, typed, saved_js;
+	var cipher, saved_period, saved_size, key, typed, saved_js;
 	try {
 		cipher = localStorage.getItem("bifid.cipher");
 		saved_period = localStorage.getItem("bifid.period");
+		saved_size = localStorage.getItem("bifid.size");
 		key = localStorage.getItem("bifid.key");
 		typed = localStorage.getItem("bifid.typed");
 		saved_js = localStorage.getItem("bifid.js");
@@ -970,6 +994,9 @@ function get_from_disk() {
 		alert("No cipher stored");
 		return;
 	}
+	// work saved before 6x6 keys has no size
+	if (saved_size != '5' && saved_size != '6') saved_size = /\d/.test(cipher) ? '6' : '5';
+	set_key_size(Number(saved_size));
 	reset_key();
 	if (is_key_string(key)) load_key_string(key);
 	else alert('The saved key table is missing or damaged. The cipher was loaded with a blank key table.');
@@ -998,6 +1025,7 @@ function clear_disk() {
 	try {
 		localStorage.removeItem("bifid.cipher");
 		localStorage.removeItem("bifid.period");
+		localStorage.removeItem("bifid.size");
 		localStorage.removeItem("bifid.key");
 		localStorage.removeItem("bifid.typed");
 		localStorage.removeItem("bifid.js");
@@ -1051,6 +1079,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Forced placement and contradiction checks</li>
 <li>Period can be changed while solving</li>
 <li>J in the ciphertext read as I</li>
+<li>6x6 keys with letters and digits</li>
 <li>Start over can be undone</li>
 <li>Auto-sizing cipher box and resizable worksheet area</li>
 <li>Position and button tooltips</li>
@@ -1065,6 +1094,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <label><b>Period:</b> <INPUT type=text id=period_entry size=3 autocomplete="off" onkeydown="period_key(event)" onchange="change_period()" data-tip="Type the period and press Enter; it can be changed at any time" ></label>
 <INPUT type=button id=start_button value="Start solving" onclick="start_solving()" data-tip="Split the ciphertext into period groups and start solving" >
 <label style="margin-left:40px;"><INPUT type=checkbox id=show_work autocomplete="off" onclick="xlate()" checked > Show coordinates</label>
+<label style="margin-left:40px;" data-tip="A 6x6 key holds the 26 letters and the digits 0 to 9. It is chosen by itself when the ciphertext has a digit, and can be changed only before solving starts."><INPUT type=checkbox id=six_by_six autocomplete="off" > 6x6 key (letters and digits)</label>
 </div>
 Click a plaintext letter or a key table cell, then:
 <ul style="margin:4px 0 16px 0;">
