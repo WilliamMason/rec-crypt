@@ -11,7 +11,7 @@
 #cipher_place { font-family:monospace; max-width:100%; box-sizing:border-box; }
 #cipher_box { width:88ch; min-width:4ch; max-width:100%; box-sizing:border-box; padding:10px; background:white; resize:horizontal; overflow:auto; }
 .period_group { display:inline-block; vertical-align:top; margin:0 2ch 0.8em 0; white-space:pre; }
-#keyblock { font-family:monospace; font-size:15px; float:left; padding:10px; cursor:default; }
+#keyblock { font-family:monospace; font-size:15px; padding:10px; cursor:default; }
 #keyblock table { border-collapse:collapse; }
 #keyblock td, #keyblock th { width:24px; height:22px; padding:0; text-align:center; font-weight:normal; }
 #keyblock td { border:2px solid black; }
@@ -21,6 +21,21 @@
 .conflicting { color:black; background:#ffb0b0; text-decoration:line-through; }
 .key_cell.selected, [data-pos].selected { background:#80d0ff; }
 .column_box { background:yellow; }
+.tip { text-decoration:underline; }
+.trace_row { background:#404040; color:white !important; outline:1px solid black; }
+.trace_column { background:#c8c8c8; outline:1px solid black; }
+#worksheet { display:flex; align-items:flex-start; gap:40px; margin-top:10px; }
+#jpanel { display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px 22px; max-width:900px; padding:10px; font-family:monospace; font-size:15px; }
+.j { display:flex; align-items:flex-end; gap:4px; cursor:grab; }
+.j table { border-collapse:collapse; }
+.j td { width:22px; height:20px; padding:0; text-align:center; }
+.j_row { background:#404040; color:white; border:1px solid black; }
+.j_column { background:white; border:1px solid black; }
+.j_corner { background:white; border:3px solid black; font-weight:bold; }
+.j td.traced { outline:3px solid #ff8000; outline-offset:-1px; }
+.pick_box { width:20px; height:20px; background:yellow; border:1px solid black; text-align:center; cursor:pointer; }
+.drop_target { outline:2px dashed blue; outline-offset:3px; }
+#j_menu { display:none; position:absolute; padding:4px; background:white; border:1px solid gray; z-index:10; }
 </style>
 <script type="text/javascript">
 
@@ -42,6 +57,14 @@ var selected_cell = null;
 var selected_pos = -1;
 var swapping = false;
 var columns_selected = [];
+
+var js = []; // SHMOO's Js in panel order, each the names of the tip's equalities the solver grouped, and its number
+var traced = null; // the J, or one coordinate of it, whose sources are highlighted, as {j, coordinate}
+var picking = ''; // 'merge' or 'split' while the solver picks Js by their yellow boxes
+var picked = [];
+var drag_source = -1;
+var drop_element = null;
+var menu_j = -1;
 
 function key_cells() {
 	var cells = [];
@@ -75,6 +98,7 @@ function empty_key() {
 function clear_work() {
 	empty_key();
 	typed_letters = [];
+	js = [];
 }
 
 function reset_key() {
@@ -86,12 +110,13 @@ function reset_key() {
 // undo and redo
 
 function snapshot() {
-	return({ key: key_string(), typed: typed_letters.slice() });
+	return({ key: key_string(), typed: typed_letters.slice(), js: JSON.parse(JSON.stringify(js)) });
 }
 
 function apply_snapshot(work) {
 	load_key_string(work.key);
 	typed_letters = work.typed.slice();
+	js = JSON.parse(JSON.stringify(work.js));
 	show_key_change();
 }
 
@@ -111,7 +136,14 @@ function do_redo() {
 }
 
 function show_key_change() {
+	redraw();
+}
+
+function redraw() {
+	traced = null;
+	if (solving_flag) reconcile_js(tip_equalities());
 	restore_keyblock();
+	restore_jpanel();
 	xlate();
 }
 
@@ -159,7 +191,7 @@ function start_solving() {
 	old_xlation = code_array.map(function() { return('-'); });
 	solving_flag = 1;
 	document.getElementById('start_button').style.display = 'none';
-	xlate();
+	redraw();
 }
 
 function read_period() {
@@ -175,7 +207,7 @@ function read_period() {
 }
 
 function change_period() {
-	if (solving_flag && document.getElementById('period_entry').value != period && read_period()) xlate();
+	if (solving_flag && document.getElementById('period_entry').value != period && read_period()) redraw();
 }
 
 function period_key(e) {
@@ -209,107 +241,70 @@ function get_decrypt() {
 	return(decrypt);
 }
 
-// deducing key letters from typed plaintext
+// SHMOO's Js
 
 // The row and the column of the plaintext at pos are each a row (axis 0) or column (axis 1) of a
-// ciphertext letter in its period group, so a typed letter equates two pairs of coordinates.
-function typed_equations(typed) {
-	var start = typed.pos-typed.pos % period;
-	var group_length = Math.min(period, code_array.length-start);
-	return([0, 1].map(function(axis) {
-		var place = typed.pos-start+axis*group_length;
-		return([
-			{ letter: typed.letter, axis: axis },
-			{ letter: code_array[start+Math.floor(place/2)].toLowerCase(), axis: place % 2 }
-		]);
-	}));
+// ciphertext letter in its period group, read off the group's coordinates letter by letter.
+function ciphertext_coordinate(pos, axis) {
+	var start = pos-pos % period;
+	var place = pos-start+axis*Math.min(period, code_array.length-start);
+	return({ index: start+Math.floor(place/2), axis: place % 2 });
 }
 
-// the cells each letter could occupy: its own cell once placed, otherwise any empty cell
-function key_candidates() {
-	var cells = cells_by_letter(), candidates = {};
-	var empty_cells = key_cells().filter(function(cell) { return(bif_key[cell] == '-'); });
-	symbols.slice(0, -1).split('').forEach(function(letter) {
-		candidates[letter] = cells[letter] ? [cells[letter]] : empty_cells;
-	});
-	return(candidates);
+// a coordinate is named by its letter and axis, so 'e0' is E's row and 'e1' is E's column
+function typed_coordinates(typed, axis) {
+	var source = ciphertext_coordinate(typed.pos, axis);
+	return([typed.letter+axis, code_array[source.index].toLowerCase()+source.axis]);
 }
 
-function apply_equation(candidates, a, b) {
-	function matching(from, to) {
-		return(candidates[from.letter].filter(function(cell) {
-			return(candidates[to.letter].some(function(other) { return(cell.charAt(from.axis) == other.charAt(to.axis)); }));
-		}));
-	}
-	if (a.letter == b.letter)
-		candidates[a.letter] = candidates[a.letter].filter(function(cell) { return(cell.charAt(a.axis) == cell.charAt(b.axis)); });
-	else {
-		candidates[a.letter] = matching(a, b);
-		candidates[b.letter] = matching(b, a);
-	}
-}
-
-// the 25 letters fill the 25 cells, so a letter's only cell is closed to the others, and a cell open to
-// one letter alone must hold it
-function apply_one_letter_per_cell(candidates) {
-	var letters = Object.keys(candidates);
-	letters.forEach(function(letter) {
-		if (candidates[letter].length != 1) return;
-		letters.forEach(function(other) {
-			if (other != letter) candidates[other] = candidates[other].filter(function(cell) { return(cell != candidates[letter][0]); });
+// Each typed letter makes its row and its column equal to coordinates of ciphertext letters. Every
+// equality is listed once, with the plaintext positions and axes it comes from. Naturals, which make
+// a coordinate equal to itself, say nothing and are left out.
+function tip_equalities() {
+	var equalities = {};
+	typed_letters.forEach(function(typed) {
+		[0, 1].forEach(function(axis) {
+			var coordinates = typed_coordinates(typed, axis).sort();
+			var name = coordinates.join('=');
+			if (coordinates[0] == coordinates[1]) return;
+			if (!equalities[name]) equalities[name] = { coordinates: coordinates, sources: [] };
+			equalities[name].sources.push({ pos: typed.pos, axis: axis });
 		});
 	});
-	return(key_cells().every(function(cell) {
-		var able = letters.filter(function(letter) { return(candidates[letter].indexOf(cell) != -1); });
-		if (able.length == 1) candidates[able[0]] = [cell];
-		return(able.length > 0);
-	}));
+	return(equalities);
 }
 
-function count_candidates(candidates) {
-	return(Object.keys(candidates).reduce(function(count, letter) { return(count+candidates[letter].length); }, 0));
-}
-
-// the candidates left once every equation holds, or null when they cannot all hold
-function narrow_candidates(known, equations) {
-	var candidates = Object.assign({}, known), before;
-	do {
-		before = count_candidates(candidates);
-		equations.forEach(function(equation) { apply_equation(candidates, equation[0], equation[1]); });
-		if (!apply_one_letter_per_cell(candidates)) return(null);
-		if (Object.keys(candidates).some(function(letter) { return(candidates[letter].length == 0); })) return(null);
-	} while (count_candidates(candidates) < before);
-	return(candidates);
-}
-
-// a typed letter conflicts when it cannot hold together with the key and the letters typed before it
-function check_typed_letters() {
-	var candidates = key_candidates(), equations = [], conflicts = [];
-	// checking them all together is much faster, and is enough unless there is a conflict
-	var all_narrowed = narrow_candidates(candidates, [].concat.apply([], typed_letters.map(typed_equations)));
-	if (all_narrowed) return({ candidates: all_narrowed, conflicts: [] });
-	typed_letters.forEach(function(typed) {
-		var with_typed = equations.concat(typed_equations(typed));
-		var narrowed = narrow_candidates(candidates, with_typed);
-		if (!narrowed) {
-			conflicts.push(typed.pos);
-			return;
-		}
-		candidates = narrowed;
-		equations = with_typed;
+// Js keep the solver's merges. Equalities the tip no longer gives drop out of them, and new ones
+// become two-letter Js at the end of the panel.
+function reconcile_js(equalities) {
+	var in_a_j = {};
+	js = js.map(function(j) {
+		var kept = j.equalities.filter(function(name) {
+			var keep = equalities[name] && !in_a_j[name];
+			in_a_j[name] = true;
+			return(keep);
+		});
+		return({ equalities: kept, number: j.number });
+	}).filter(function(j) { return(j.equalities.length > 0); });
+	Object.keys(equalities).forEach(function(name) {
+		if (!in_a_j[name]) js.push({ equalities: [name], number: 0 });
 	});
-	return({ candidates: candidates, conflicts: conflicts });
 }
 
-// Typed letters are forgotten once the key gives them, so that clearing a key cell is not undone by them.
-function settle_key() {
-	if (!solving_flag || typed_letters.length == 0) return;
-	var candidates = check_typed_letters().candidates, decrypt;
-	Object.keys(candidates).forEach(function(letter) {
-		if (candidates[letter].length == 1) bif_key[candidates[letter][0]] = letter;
+// the letters on a J's row arm, on its column arm, and in its diagonal box, each in alphabetical order
+function j_arms(j, equalities) {
+	var coordinates = {};
+	j.equalities.forEach(function(name) {
+		equalities[name].coordinates.forEach(function(coordinate) { coordinates[coordinate] = true; });
 	});
-	decrypt = get_decrypt();
-	typed_letters = typed_letters.filter(function(typed) { return(decrypt[typed.pos].plaintext != typed.letter); });
+	function on_axis(axis) {
+		return(Object.keys(coordinates).filter(function(coordinate) { return(coordinate.charAt(1) == axis); })
+			.map(function(coordinate) { return(coordinate.charAt(0)); }).sort());
+	}
+	var rows = on_axis('0'), columns = on_axis('1');
+	var diagonal = rows.filter(function(letter) { return(columns.indexOf(letter) != -1); });
+	function off_diagonal(letter) { return(diagonal.indexOf(letter) == -1); }
+	return({ rows: rows.filter(off_diagonal), columns: columns.filter(off_diagonal), diagonal: diagonal });
 }
 
 function typed_at(pos) {
@@ -318,40 +313,98 @@ function typed_at(pos) {
 }
 
 function place_plaintext_letter(pos, letter) {
-	if (letter == get_decrypt()[pos].plaintext) letter = '-';
 	if (letter == typed_at(pos)) return;
 	update_undo();
 	typed_letters = typed_letters.filter(function(typed) { return(typed.pos != pos); });
 	if (letter != '-') typed_letters.push({ pos: pos, letter: letter });
-	if (letter != '-') settle_key();
+}
+
+// tracing
+
+// the tip positions, with their axes, behind the traced J or the traced coordinate in it
+function traced_sources(equalities) {
+	if (!traced) return([]);
+	return([].concat.apply([], js[traced.j].equalities.map(function(name) {
+		var equality = equalities[name];
+		return(!traced.coordinate || equality.coordinates.indexOf(traced.coordinate) != -1 ? equality.sources : []);
+	})));
+}
+
+// rows are marked dark and columns light, as SHMOO shades them
+function trace_marks(equalities) {
+	var marks = { plaintext: {}, ciphertext: {}, coordinates: {} };
+	function mark(where, index, axis) {
+		if (where[index] != 'trace_row') where[index] = axis == 0 ? 'trace_row' : 'trace_column';
+	}
+	traced_sources(equalities).forEach(function(source) {
+		var ciphertext = ciphertext_coordinate(source.pos, source.axis);
+		mark(marks.plaintext, source.pos, source.axis);
+		mark(marks.coordinates, source.pos+'.'+source.axis, source.axis);
+		mark(marks.ciphertext, ciphertext.index, ciphertext.axis);
+	});
+	return(marks);
+}
+
+function trace(e) {
+	var element = element_of(e), j = element.closest('.j'), next = null;
+	if (element.dataset.pick) {
+		pick_j(Number(element.dataset.pick));
+		return;
+	}
+	if (j && element.dataset.coordinate) next = { j: Number(j.dataset.j), coordinate: element.dataset.coordinate };
+	else if (j && element.dataset.corner) next = { j: Number(j.dataset.j), coordinate: '' };
+	if (!next && !traced) return;
+	traced = next;
+	restore_jpanel();
+	xlate();
+}
+document.addEventListener('click', trace);
+
+function element_of(e) {
+	return(e.target.nodeType == 1 ? e.target : e.target.parentElement);
 }
 
 function coordinate_label(coordinate) {
 	return(coordinate == '-' ? '.' : Number(coordinate)+1);
 }
 
-function plaintext_html(pos, plaintext, conflicts) {
+function coordinate_html(coordinate, mark) {
+	return(mark ? '<span class="'+mark+'">'+coordinate_label(coordinate)+'</span>' : coordinate_label(coordinate));
+}
+
+function plaintext_html(pos, plaintext, mark) {
 	var letter = typed_at(pos), names = [], tip = 'Position '+(pos+1);
 	var color = plaintext == old_xlation[pos] ? 'blue' : 'red';
-	if (letter == '-' || letter == plaintext) letter = plaintext;
-	else {
+	if (letter == '-') letter = plaintext;
+	else if (plaintext == '-') {
 		color = '';
-		names.push(conflicts.indexOf(pos) == -1 ? 'typed' : 'conflicting');
-		tip += conflicts.indexOf(pos) == -1 ? ': typed, but its place in the key is not settled yet'
-			: ': contradicts the key table, the period or a letter typed earlier';
+		names.push('typed');
+		tip += ': typed, not given by the key table yet';
 	}
+	else if (plaintext != letter) {
+		color = '';
+		names.push('conflicting');
+		tip += ': typed, but the key table gives '+plaintext;
+	}
+	else {
+		names.push('tip');
+		tip += ': typed, and given by the key table';
+	}
+	if (mark) names.push(mark);
 	if (pos == selected_pos) names.push('selected');
 	return('<span data-pos="'+pos+'" data-tip="'+tip+'" class="'+names.join(' ')+'" style="color:'+color+'">'+letter+'</span>');
 }
 
-function group_html(start, end, decrypt, conflicts, show_work) {
+function group_html(start, end, decrypt, show_work, marks) {
 	var group = decrypt.slice(start, end);
-	var lines = [group.map(function(d, k) { return('<span data-tip="Position '+(start+k+1)+'">'+code_array[start+k]+'</span>'); })];
-	if (show_work) {
-		lines.push(group.map(function(d) { return(coordinate_label(d.row)); }));
-		lines.push(group.map(function(d) { return(coordinate_label(d.column)); }));
-	}
-	lines.push(group.map(function(d, k) { return(plaintext_html(start+k, d.plaintext, conflicts)); }));
+	var lines = [group.map(function(d, k) {
+		var mark = marks.ciphertext[start+k];
+		return('<span data-tip="Position '+(start+k+1)+'"'+(mark ? ' class="'+mark+'"' : '')+'>'+code_array[start+k]+'</span>');
+	})];
+	if (show_work) [0, 1].forEach(function(axis) {
+		lines.push(group.map(function(d, k) { return(coordinate_html(axis == 0 ? d.row : d.column, marks.coordinates[(start+k)+'.'+axis])); }));
+	});
+	lines.push(group.map(function(d, k) { return(plaintext_html(start+k, d.plaintext, marks.plaintext[start+k])); }));
 	return('<div class="period_group">'+lines.map(function(line) { return(line.join(' ')); }).join('\n')+'</div>');
 }
 
@@ -364,10 +417,10 @@ function cipher_box() {
 
 function xlate() {
 	if (!solving_flag) return;
-	var decrypt = get_decrypt(), conflicts = check_typed_letters().conflicts, groups = '';
+	var decrypt = get_decrypt(), marks = trace_marks(tip_equalities()), groups = '';
 	var show_work = document.getElementById('show_work').checked;
 	for (var start=0;start<code_array.length;start+=period)
-		groups += group_html(start, start+period, decrypt, conflicts, show_work);
+		groups += group_html(start, start+period, decrypt, show_work, marks);
 	old_xlation = decrypt.map(function(d) { return(d.plaintext); });
 	cipher_box().innerHTML = groups;
 }
@@ -430,7 +483,6 @@ function place_key_letter(cell, letter) {
 	if (letter != '-')
 		key_cells().forEach(function(old_cell) { if (bif_key[old_cell] == letter) bif_key[old_cell] = '-'; });
 	bif_key[cell] = letter;
-	if (letter != '-') settle_key();
 	show_key_change();
 }
 
@@ -514,7 +566,166 @@ function do_swap() {
 	// must also swap corresponding rows to keep same plaintext
 	for (k=0;k<KEY_SQUARE_SIZE;k++) swap_cells(cell_name(a, k), cell_name(b, k));
 	set_swapping(false);
-	xlate();
+	redraw();
+}
+
+// the J panel
+
+// SHMOO's J: the row letters on a dark arm running left to right, which turns up at the diagonal box
+// into a light arm for the column letters
+function j_html(j, index, equalities) {
+	var arms = j_arms(j, equalities), s = '';
+	var corner_traced = traced && traced.j == index && !traced.coordinate;
+	for (var level=arms.columns.length-1;level>=0;level--)
+		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(index, arms.columns[level], 1)+'</tr>';
+	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(index, letter, 0)); }).join('')
+		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+'" data-corner="1"'
+		+' data-tip="Click to show where this J came from. Drag the J onto another J to merge them; right-click here to split it.">'
+		+arms.diagonal.join('').toUpperCase()+'</td></tr>';
+	return('<div class="j" draggable="true" data-j="'+index+'">'+pick_box_html(index)+'<table>'+s+'</table></div>');
+}
+
+function j_letter_html(index, letter, axis) {
+	var coordinate = letter+axis;
+	var letter_traced = traced && traced.j == index && traced.coordinate == coordinate;
+	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+'" data-coordinate="'+coordinate+'"'
+		+' data-tip="Click to show where this letter came from">'+letter.toUpperCase()+'</td>');
+}
+
+function pick_box_html(index) {
+	if (!picking) return('');
+	var position = picked.indexOf(index);
+	var label = position == -1 ? '' : picking == 'merge' ? position+1 : 'X';
+	return('<div class="pick_box" data-pick="'+index+'">'+label+'</div>');
+}
+
+function restore_jpanel() {
+	var equalities = tip_equalities();
+	document.getElementById('jpanel').innerHTML = js.map(function(j, index) { return(j_html(j, index, equalities)); }).join('')
+		|| 'Type a tip into the plaintext to make Js.';
+}
+
+// merging and splitting Js
+
+function merge_js(source, target) {
+	var from = js[source], to = js[target];
+	if (from.number && to.number && from.number != to.number) {
+		alert('These Js have different numbers, '+from.number+' and '+to.number+', so they cannot be merged.');
+		return;
+	}
+	update_undo();
+	to.equalities = to.equalities.concat(from.equalities);
+	to.number = to.number || from.number;
+	js.splice(source, 1);
+	redraw();
+}
+
+function split_js(indexes) {
+	if (indexes.every(function(index) { return(js[index].equalities.length == 1); })) {
+		alert(indexes.length == 1 ? 'This J is a single equality, so it cannot be split.' : 'These Js are single equalities, so they cannot be split.');
+		return;
+	}
+	update_undo();
+	js = [].concat.apply([], js.map(function(j, index) {
+		if (indexes.indexOf(index) == -1) return([j]);
+		return(j.equalities.map(function(name) { return({ equalities: [name], number: 0 }); }));
+	}));
+	redraw();
+}
+
+function set_picking(mode) {
+	picking = mode;
+	picked = [];
+	document.getElementById('button_actions').style.display = mode ? 'none' : '';
+	document.getElementById('merge_actions').style.display = mode == 'merge' ? '' : 'none';
+	document.getElementById('split_actions').style.display = mode == 'split' ? '' : 'none';
+	restore_jpanel();
+}
+
+// a merge takes exactly two Js, the one to merge first
+function pick_j(index) {
+	var position = picked.indexOf(index);
+	if (position != -1) picked.splice(position, 1);
+	else if (picking == 'split' || picked.length < 2) picked.push(index);
+	restore_jpanel();
+}
+
+function do_merge() {
+	if (picked.length != 2) {
+		alert('Click the yellow box of the J to merge, then the yellow box of the J to merge it into.');
+		return;
+	}
+	var source = picked[0], target = picked[1];
+	set_picking('');
+	merge_js(source, target);
+}
+
+function do_split() {
+	if (picked.length == 0) {
+		alert('Click the yellow box of each J to split.');
+		return;
+	}
+	var indexes = picked;
+	set_picking('');
+	split_js(indexes);
+}
+
+function drop_target(e) {
+	var j = element_of(e).closest('.j');
+	return(j && Number(j.dataset.j) != drag_source ? j : null);
+}
+
+function show_drop_target(element) {
+	if (drop_element) drop_element.classList.remove('drop_target');
+	drop_element = element;
+	if (element) element.classList.add('drop_target');
+}
+
+document.addEventListener('dragstart', function(e) {
+	var j = element_of(e).closest('.j');
+	if (!j) return;
+	drag_source = Number(j.dataset.j);
+	e.dataTransfer.effectAllowed = 'move';
+	e.dataTransfer.setData('text/plain', '');
+	hide_tooltip();
+});
+document.addEventListener('dragover', function(e) {
+	if (drag_source == -1) return;
+	var target = drop_target(e);
+	show_drop_target(target);
+	if (target) e.preventDefault();
+});
+document.addEventListener('drop', function(e) {
+	var target = drop_target(e);
+	e.preventDefault();
+	show_drop_target(null);
+	if (target) merge_js(drag_source, Number(target.dataset.j));
+});
+document.addEventListener('dragend', function() {
+	show_drop_target(null);
+	drag_source = -1;
+});
+
+function show_j_menu(e) {
+	var corner = element_of(e).closest('[data-corner]');
+	if (!corner) return;
+	e.preventDefault();
+	menu_j = Number(corner.closest('.j').dataset.j);
+	var menu = document.getElementById('j_menu');
+	menu.style.left = e.pageX+'px';
+	menu.style.top = e.pageY+'px';
+	menu.style.display = 'block';
+}
+document.addEventListener('contextmenu', show_j_menu);
+
+function hide_j_menu(e) {
+	if (!element_of(e).closest('#j_menu')) document.getElementById('j_menu').style.display = 'none';
+}
+document.addEventListener('mousedown', hide_j_menu);
+
+function split_from_menu() {
+	document.getElementById('j_menu').style.display = 'none';
+	split_js([menu_j]);
 }
 
 // starting again
@@ -529,6 +740,7 @@ function erase_cipher() {
 	if (!confirm('Erase the current cipher?')) return;
 	reset_key();
 	restore_keyblock();
+	restore_jpanel();
 	period = 0;
 	show_period();
 	input_ok('');
@@ -546,6 +758,7 @@ function save_to_disk() {
 		localStorage.setItem("bifid.period", period);
 		localStorage.setItem("bifid.key", key_string());
 		localStorage.setItem("bifid.typed", JSON.stringify(typed_letters));
+		localStorage.setItem("bifid.js", JSON.stringify(js));
 	} catch (e) {
 		alert('Work not saved: '+e.message);
 		return;
@@ -566,13 +779,28 @@ function parse_typed_letters(str, cipher_length) {
 	}
 }
 
+// the Js written in str, or null when they are damaged
+function parse_js(str) {
+	try {
+		var saved = JSON.parse(str);
+		var valid = Array.isArray(saved) && saved.every(function(j) {
+			return(Array.isArray(j.equalities) && j.equalities.every(function(name) { return(/^[a-ik-z][01]=[a-ik-z][01]$/.test(name)); })
+				&& Number.isInteger(j.number) && j.number >= 0 && j.number <= KEY_SQUARE_SIZE);
+		});
+		return(valid ? saved : null);
+	} catch (e) {
+		return(null);
+	}
+}
+
 function get_from_disk() {
-	var cipher, saved_period, key, typed;
+	var cipher, saved_period, key, typed, saved_js;
 	try {
 		cipher = localStorage.getItem("bifid.cipher");
 		saved_period = localStorage.getItem("bifid.period");
 		key = localStorage.getItem("bifid.key");
 		typed = localStorage.getItem("bifid.typed");
+		saved_js = localStorage.getItem("bifid.js");
 	} catch (e) {
 		alert('Work not retrieved: '+e.message);
 		return;
@@ -591,6 +819,12 @@ function get_from_disk() {
 		if (typed) typed_letters = typed;
 		else alert('The saved typed plaintext is damaged. The cipher was loaded without it.');
 	}
+	// work saved before Js existed has none, and its tip makes them afresh
+	if (saved_js != null) {
+		saved_js = parse_js(saved_js);
+		if (saved_js) js = saved_js;
+		else alert('The saved Js are damaged. The cipher was loaded with the Js its tip makes, unmerged.');
+	}
 	restore_keyblock();
 	period = parse_period(saved_period);
 	show_period();
@@ -605,6 +839,7 @@ function clear_disk() {
 		localStorage.removeItem("bifid.period");
 		localStorage.removeItem("bifid.key");
 		localStorage.removeItem("bifid.typed");
+		localStorage.removeItem("bifid.js");
 	} catch (e) {
 		alert('Work not cleared: '+e.message);
 		return;
@@ -649,7 +884,8 @@ Version 1.0 (BION, December 2020)<br>
 Version 2.0 (THE BRUIN, December 2026)
 <ul style="margin:4px 0 16px 0; padding-left:36px;">
 <li>Keyboard entry of plaintext and key letters</li>
-<li>Key letters filled in from typed plaintext</li>
+<li>SHMOO's Js built from a typed tip</li>
+<li>Tracing, merging and splitting Js</li>
 <li>Period can be changed while solving</li>
 <li>J in the ciphertext read as I</li>
 <li>Start over can be undone</li>
@@ -676,27 +912,47 @@ Click a plaintext letter or a key table cell, then:
 In the plaintext:
 <ul style="margin:4px 0 16px 0;">
 <li>The selection moves on as you type. Backspace steps back, and the Left and Right arrows move without changing anything.</li>
-<li>Every key letter that your typing settles is filled in; Undo takes them all back together.</li>
-<li><span class="typed">Green</span> letters are not settled yet, and <span class="conflicting">struck out</span> letters contradict the key table, the period or a letter typed earlier.</li>
-<li>Only green and struck out letters can be cleared here. The others come from the key table.</li>
+<li>The letters you type are your tip, and each makes equalities that appear as Js beside the key table.</li>
+<li><span class="typed">Green</span> letters are typed and not given by the key table yet, <span class="tip">underlined</span> ones are typed and given by it, and <span class="conflicting">struck out</span> ones contradict it.</li>
+<li>Only typed letters can be cleared here. The others come from the key table.</li>
 </ul>
-Key Table:<br>
-<!-- mark off space for key block -->
-<div id="keyblock"></div>
+In the Js:
+<ul style="margin:4px 0 16px 0;">
+<li>Click a letter to see where it came from in the ciphertext, or the corner box to see the whole J.</li>
+<li>Drag a J onto another J to merge them, or use Merge Js.</li>
+<li>Right-click a J's corner box, or use Split Js, to split it back into the two-letter Js it was made of.</li>
+</ul>
+<div id="worksheet">
+<div>Key Table:<div id="keyblock"></div></div>
+<div>Js:<div id="jpanel"></div></div>
+</div>
 
-<!-- mark off space for buttons -->
-<div style="float:left; margin-left:50px; margin-top:30px;">
+<div style="margin:20px 0 0 10px;">
 <div id="button_actions">
-<INPUT onclick="start_over()" type=button value="Start over" data-tip="Empty the key table and the typed plaintext, keeping the ciphertext and period" >
+<INPUT onclick="start_over()" type=button value="Start over" data-tip="Empty the key table, the typed plaintext and the Js, keeping the ciphertext and period" >
 <INPUT onclick="erase_cipher()" type=button value="Erase cipher" data-tip="Erase the ciphertext and all work on it" >
 <INPUT onclick="do_undo()" id=undo_button type=button value="Undo" autocomplete="off" style="margin-left:40px;" data-tip="Undo the last change" >
 <INPUT onclick="do_redo()" id=redo_button type=button value="Redo" autocomplete="off" data-tip="Redo the last undone change" >
 <br><br>
-<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table and typed plaintext in this browser" >
+<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table, typed plaintext and Js in this browser" >
 <INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
 <INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
 <br><br><br>
 <INPUT onclick="set_swapping(true)" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
+<INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
+<INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
+</div>
+<div id="merge_actions" style="display:none;">
+Click the yellow box of the J to merge, then the yellow box of the J to merge it into.<br>
+Click a numbered box again to clear it.<br><br>
+<INPUT onclick="do_merge()" type=button value="Merge" data-tip="Merge J 1 into J 2" >
+<INPUT onclick="set_picking('')" type=button value="Cancel" data-tip="Go back without merging" >
+</div>
+<div id="split_actions" style="display:none;">
+Click the yellow box of each J to split.<br>
+Each splits back into the two-letter Js it was made of.<br><br>
+<INPUT onclick="do_split()" type=button value="Perform Split" data-tip="Split the chosen Js" >
+<INPUT onclick="set_picking('')" type=button value="Cancel" data-tip="Go back without splitting" >
 </div>
 <div id="swap_actions" style="display:none;">
 Select a pair of columns by clicking their yellow boxes.<br>
@@ -707,10 +963,12 @@ The matching rows are swapped too, so the plaintext stays the same.<br><br>
 </div>
 </div>
 
+<div id="j_menu"><INPUT type=button value="Split" onclick="split_from_menu()" data-tip="Split this J back into the two-letter Js it was made of" ></div>
 <div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 <script type="text/javascript">
 reset_key();
 restore_keyblock();
+restore_jpanel();
 input_ok('');
 </script>
 </BODY>
