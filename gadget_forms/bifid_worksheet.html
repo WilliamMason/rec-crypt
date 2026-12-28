@@ -1,4 +1,4 @@
-<!-- Bifid scratchpad with column swapping, in javascript -->
+<!-- Bifid scratchpad with row and column swapping, in javascript -->
 <!-- version 2.0, keyboard entry, auto-sizing cipher box, changeable period, safer saving. -->
 <!DOCTYPE html>
 <HTML>
@@ -20,7 +20,7 @@
 .typed { color:green; font-weight:bold; }
 .conflicting { color:black; background:#ffb0b0; text-decoration:line-through; }
 .key_cell.selected, [data-pos].selected { background:#80d0ff; }
-.column_box { background:yellow; }
+.swap_box { background:yellow; }
 .tip { text-decoration:underline; }
 .trace_row { background:#404040; color:white !important; outline:1px solid black; }
 .trace_column { background:#c8c8c8; outline:1px solid black; }
@@ -66,8 +66,8 @@ var old_xlation = [];
 
 var selected_cell = null;
 var selected_pos = -1;
-var swapping = false;
-var columns_selected = [];
+var swapping = ''; // 'row' or 'column' while choosing a pair to swap
+var lines_selected = [];
 
 var js = []; // SHMOO's Js in panel order, each the names of the tip's equalities the solver grouped, and its number
 var traced = null; // the J, or one coordinate of it, whose sources are highlighted, as {j, coordinate}
@@ -606,12 +606,12 @@ function restore_keyblock() {
 	for (var row=0;row<key_size;row++) {
 		s += '<tr>'+label_html(work.labels.rows[row], 'row', row, work, key)+'<th>'+(row+1)+'</th>';
 		for (column=0;column<key_size;column++) s += key_cell_html(cell_name(row, column), work, key);
+		if (swapping == 'row') s += swap_box_html(row);
 		s += '</tr>';
 	}
-	if (swapping) {
+	if (swapping == 'column') {
 		s += '<tr><th></th><th></th>';
-		for (column=0;column<key_size;column++)
-			s += '<td class="column_box" data-column="'+column+'">'+(columns_selected.indexOf(column) == -1 ? '' : 'X')+'</td>';
+		for (column=0;column<key_size;column++) s += swap_box_html(column);
 		s += '</tr>';
 	}
 	document.getElementById('keyblock').innerHTML = s+'</table>';
@@ -696,27 +696,34 @@ function selectmouse(e) {
 		e.preventDefault();
 		select_plaintext(Number(e.target.dataset.pos));
 	}
-	else if (e.target.dataset.column) {
+	else if (e.target.dataset.line) {
 		e.preventDefault();
-		select_column(Number(e.target.dataset.column));
+		select_line(Number(e.target.dataset.line));
 	}
 }
 document.addEventListener('mousedown', selectmouse);
 
-// column swapping
+// swapping a pair of rows or columns, with the matching columns or rows
 
-function set_swapping(on) {
-	swapping = on;
-	columns_selected = [];
-	document.getElementById('button_actions').style.display = on ? 'none' : '';
-	document.getElementById('swap_actions').style.display = on ? '' : 'none';
+function set_swapping(axis) {
+	swapping = axis;
+	lines_selected = [];
+	document.getElementById('button_actions').style.display = axis ? 'none' : '';
+	document.getElementById('swap_actions').style.display = axis ? '' : 'none';
+	if (axis) document.getElementById('swap_help').innerHTML = 'Select a pair of '+axis+'s by clicking their yellow boxes.<br>'
+		+'Then click the swap button.<br>'
+		+'The matching '+(axis == 'row' ? 'columns' : 'rows')+' are swapped too, so the plaintext stays the same.';
 	restore_keyblock();
 }
 
-function select_column(column) {
-	var position = columns_selected.indexOf(column);
-	if (position == -1) columns_selected.push(column);
-	else columns_selected.splice(position, 1);
+function swap_box_html(line) {
+	return('<td class="swap_box" data-line="'+line+'">'+(lines_selected.indexOf(line) == -1 ? '' : 'X')+'</td>');
+}
+
+function select_line(line) {
+	var position = lines_selected.indexOf(line);
+	if (position == -1) lines_selected.push(line);
+	else lines_selected.splice(position, 1);
 	restore_keyblock();
 }
 
@@ -727,20 +734,20 @@ function swap_cells(cell1, cell2) {
 }
 
 function do_swap() {
-	if (columns_selected.length != 2) {
-		alert(columns_selected.length > 2 ? 'Too many columns selected!' : 'Select a PAIR of columns!');
+	if (lines_selected.length != 2) {
+		alert(lines_selected.length > 2 ? 'Too many '+swapping+'s selected!' : 'Select a PAIR of '+swapping+'s!');
 		return;
 	}
-	var a = columns_selected[0], b = columns_selected[1], k;
+	var a = lines_selected[0], b = lines_selected[1], k;
 	update_undo();
 	for (k=0;k<key_size;k++) swap_cells(cell_name(k, a), cell_name(k, b));
-	// must also swap corresponding rows to keep same plaintext
+	// rows and columns are swapped together to keep the same plaintext
 	for (k=0;k<key_size;k++) swap_cells(cell_name(a, k), cell_name(b, k));
 	js.forEach(function(j) {
 		if (j.number == a+1) j.number = b+1;
 		else if (j.number == b+1) j.number = a+1;
 	});
-	set_swapping(false);
+	set_swapping('');
 	redraw();
 }
 
@@ -1099,6 +1106,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>J in the ciphertext read as I</li>
 <li>6x6 keys with letters and digits</li>
 <li>Zero shown as &Oslash;, as in The Cryptogram</li>
+<li>Rows can be swapped as well as columns</li>
 <li>Start over can be undone</li>
 <li>Auto-sizing cipher box and resizable worksheet area</li>
 <li>Position and button tooltips</li>
@@ -1153,7 +1161,8 @@ In the Js:
 <INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
 <INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
 <br><br><br>
-<INPUT onclick="set_swapping(true)" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
+<INPUT onclick="set_swapping('row')" type=button value="Swap rows in key" data-tip="Choose two rows of the key table and swap them, along with the matching columns" >
+<INPUT onclick="set_swapping('column')" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
 <INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
 <INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
 </div>
@@ -1170,11 +1179,9 @@ Each splits back into the two-letter Js it was made of.<br><br>
 <INPUT onclick="set_picking('')" type=button value="Cancel" data-tip="Go back without splitting" >
 </div>
 <div id="swap_actions" style="display:none;">
-Select a pair of columns by clicking their yellow boxes.<br>
-Then click the swap button.<br>
-The matching rows are swapped too, so the plaintext stays the same.<br><br>
-<INPUT onclick="do_swap()" type=button value="Swap" data-tip="Swap the two selected columns and the matching rows" >
-<INPUT onclick="set_swapping(false)" type=button value="Cancel" data-tip="Go back without swapping" >
+<span id="swap_help"></span><br><br>
+<INPUT onclick="do_swap()" type=button value="Swap" data-tip="Swap the selected pair, along with the matching rows or columns" >
+<INPUT onclick="set_swapping('')" type=button value="Cancel" data-tip="Go back without swapping" >
 </div>
 </div>
 
