@@ -302,13 +302,22 @@ function current_key(work) {
 	return(key);
 }
 
+// a letter's row and column, from its place in the key or else from the numbered Js; unknown ones are '-'
+function known_coordinates(letter, cells, numbers_of) {
+	if (cells[letter]) return(cells[letter]);
+	return([0, 1].map(function(axis) {
+		var numbers = numbers_of[letter+axis] || [];
+		return(numbers.length == 1 ? numbers[0]-1 : '-');
+	}).join(''));
+}
+
 // Each period group's coordinates, read off letter by letter, hold all of the plaintext's rows
-// followed by all of its columns. Unknown coordinates are '-'.
+// followed by all of its columns.
 function get_decrypt() {
-	var key = current_key(), cells = cells_by_letter(key), decrypt = [];
+	var work = work_out(), key = current_key(work), cells = cells_by_letter(key), decrypt = [];
 	for (var start=0;start<code_array.length;start+=period) {
 		var group = code_array.slice(start, start+period);
-		var coordinates = group.map(function(letter) { return(cells[letter.toLowerCase()] || '--'); }).join('');
+		var coordinates = group.map(function(letter) { return(known_coordinates(letter.toLowerCase(), cells, work.numbers_of)); }).join('');
 		group.forEach(function(letter, k) {
 			var row = coordinates.charAt(k), column = coordinates.charAt(k+group.length);
 			decrypt.push({ plaintext: key[row+column] || '-', row: row, column: column });
@@ -468,7 +477,7 @@ function work_out() {
 		if (other) problem('cells', cell, 'The numbered Js put both '+shown(other.toUpperCase())+' and '+shown(letter.toUpperCase())+' here');
 		else forced[cell] = letter;
 	});
-	return({ numbers: numbers, labels: labels, forced: forced, problems: problems });
+	return({ numbers: numbers, numbers_of: numbers_of, labels: labels, forced: forced, problems: problems });
 }
 
 // Coordinates in one J, or in Js with the same number, are equal. Letters whose rows are equal and whose
@@ -1398,7 +1407,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
 <li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
-<li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
+<li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js, and so are the coordinates above the plaintext. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
 </ul>
 </div>
 <div id="worksheet">
