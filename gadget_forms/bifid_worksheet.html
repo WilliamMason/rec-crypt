@@ -22,6 +22,7 @@
 .key_cell.selected, [data-pos].selected { background:#80d0ff; }
 .swap_box { background:yellow; }
 .tip { text-decoration:underline; }
+.trial { background:#ffc870; font-weight:bold; }
 .trace_row { background:#404040; color:white !important; outline:1px solid black; }
 .trace_column { background:#c8c8c8; outline:1px solid black; }
 #worksheet { display:flex; align-items:flex-start; gap:40px; margin-top:10px; }
@@ -73,6 +74,8 @@ var js = []; // SHMOO's Js in panel order, each the names of the tip's equalitie
 var traced = null; // the J whose sources are highlighted, as {j, coordinate}: '' for the whole J, or a coordinate, or a bare letter for the diagonal box
 var picking = ''; // 'merge' or 'split' while the solver picks Js by their yellow boxes
 var picked = [];
+var crib_trial = null; // the crib being tried, as {text, pos}, until it is accepted or cancelled
+var trial_shown = false; // whether crib_trial fits where it is, so its letters are drawn
 var drag_source = -1;
 var drop_element = null;
 var menu_j = -1;
@@ -182,6 +185,8 @@ function input_ok(ciphertext) {
 	document.getElementById('outputblock').innerHTML = 'Ciphertext: (Type or paste cipher into this box, then enter the period and press Enter)<BR>'
 		+'<TEXTAREA id=cipher_place rows=3 cols=90></TEXTAREA>';
 	document.getElementById('cipher_place').value = shown(ciphertext);
+	crib_trial = null;
+	document.getElementById('crib_status').textContent = '';
 	document.getElementById('six_by_six').disabled = false;
 	document.getElementById('start_button').style.display = '';
 	fit_cipher_box();
@@ -591,9 +596,15 @@ function show_checks() {
 }
 
 function plaintext_html(pos, plaintext, mark) {
-	var letter = typed_at(pos), names = [], tip = 'Position '+(pos+1);
+	var letter = typed_at(pos), trial = trial_letter(pos), names = [], tip = 'Position '+(pos+1);
 	var color = plaintext == old_xlation[pos] ? 'blue' : 'red';
-	if (letter == '-') letter = plaintext;
+	if (letter == '-' && trial) {
+		color = '';
+		letter = trial;
+		names.push('trial');
+		tip += ': crib being tried, not accepted yet';
+	}
+	else if (letter == '-') letter = plaintext;
 	else if (plaintext == '-' || !checking()) {
 		color = '';
 		names.push('typed');
@@ -637,6 +648,7 @@ function xlate() {
 	if (!solving_flag) return;
 	var decrypt = get_decrypt(), marks = trace_marks(tip_equalities()), groups = '';
 	var show_work = document.getElementById('show_work').checked;
+	show_crib_status(decrypt);
 	for (var start=0;start<code_array.length;start+=period)
 		groups += group_html(start, start+period, decrypt, show_work, marks);
 	old_xlation = decrypt.map(function(d) { return(d.plaintext); });
@@ -821,6 +833,148 @@ function do_swap() {
 	});
 	set_swapping('');
 	redraw();
+}
+
+// crib search
+
+function read_crib() {
+	var text = read_zeroes(document.getElementById('crib_entry').value.toLowerCase());
+	if (key_size == 5) text = text.replace(/j/g, 'i');
+	return(text.split('').filter(function(letter) { return(letter == '-' || alphabet().indexOf(letter) != -1); }).join(''));
+}
+
+// the crib's letters that would be new typed letters, a hyphen matching any letter
+function crib_typed(text, pos) {
+	return(text.split('').map(function(letter, k) { return({ pos: pos+k, letter: letter }); })
+		.filter(function(typed) { return(typed.letter != '-' && typed_at(typed.pos) == '-'); }));
+}
+
+function crib_fits(text, pos, decrypt) {
+	var clash = text.split('').some(function(letter, k) {
+		var typed = typed_at(pos+k), given = decrypt[pos+k].plaintext;
+		return(letter != '-' && ((typed != '-' && typed != letter) || (given != '-' && given != letter)));
+	});
+	return(!clash && consistent(typed_letters.concat(crib_typed(text, pos))));
+}
+
+// BION's crib drag test. All the equalities the typed letters give are taken together, as if every J
+// were merged, along with the rows and columns of the key table's letters. No row or column may then
+// hold more than n letters, no two letters may share a cell, and no group may be two different numbers.
+// Numbers are named in capitals so they cannot be taken for coordinates such as n1.
+function consistent(typed) {
+	var parent = {}, key = current_key(), number_of = {}, counts = {}, cells = {};
+	function root(item) {
+		while (parent[item] != item) item = parent[item];
+		return(item);
+	}
+	function join(a, b) {
+		parent[a] = parent[a] || a;
+		parent[b] = parent[b] || b;
+		parent[root(a)] = root(b);
+	}
+	typed.forEach(function(t) {
+		[0, 1].forEach(function(axis) {
+			var coordinates = typed_coordinates(t, axis);
+			join(coordinates[0], coordinates[1]);
+		});
+	});
+	Object.keys(key).forEach(function(cell) {
+		if (key[cell] == '-') return;
+		join(key[cell]+'0', 'N'+cell.charAt(0));
+		join(key[cell]+'1', 'N'+cell.charAt(1));
+	});
+	var two_numbers = Object.keys(parent).some(function(item) {
+		if (item.charAt(0) != 'N') return(false);
+		var group = root(item), other = number_of[group];
+		number_of[group] = item;
+		return(other && other != item);
+	});
+	if (two_numbers) return(false);
+	return(!alphabet().split('').some(function(letter) {
+		var row = parent[letter+'0'] ? root(letter+'0') : '', column = parent[letter+'1'] ? root(letter+'1') : '';
+		if (row && (counts[row+' 0'] = (counts[row+' 0'] || 0)+1) > key_size) return(true);
+		if (column && (counts[column+' 1'] = (counts[column+' 1'] || 0)+1) > key_size) return(true);
+		if (!row || !column) return(false);
+		if (cells[row+' '+column]) return(true);
+		cells[row+' '+column] = true;
+		return(false);
+	}));
+}
+
+function crib_positions(text, decrypt) {
+	var positions = [];
+	for (var pos=0;pos+text.length<=code_array.length;pos++)
+		if (crib_fits(text, pos, decrypt)) positions.push(pos);
+	return(positions);
+}
+
+function trial_letter(pos) {
+	if (!trial_shown || pos < crib_trial.pos || pos >= crib_trial.pos+crib_trial.text.length) return('');
+	var letter = crib_trial.text.charAt(pos-crib_trial.pos);
+	return(letter == '-' ? '' : letter);
+}
+
+function find_crib() {
+	if (!solving_flag) {
+		alert('Enter the cipher and the period first.');
+		return;
+	}
+	var text = read_crib();
+	if (!text.replace(/-/g, '')) {
+		alert('Type a crib first. A hyphen in it matches any letter.');
+		return;
+	}
+	if (text.length > code_array.length) {
+		alert('The crib is longer than the cipher.');
+		return;
+	}
+	crib_trial = { text: text, pos: -1 };
+	move_crib(1);
+}
+
+// steps round the whole cipher, so moving past either end wraps to the next position that fits
+function move_crib(step) {
+	if (!crib_trial) {
+		find_crib();
+		return;
+	}
+	var positions = crib_positions(crib_trial.text, get_decrypt());
+	if (positions.length) {
+		var later = positions.filter(function(pos) { return(step > 0 ? pos > crib_trial.pos : pos < crib_trial.pos); });
+		if (step > 0) crib_trial.pos = later.length ? later[0] : positions[0];
+		else crib_trial.pos = later.length ? later[later.length-1] : positions[positions.length-1];
+	}
+	xlate();
+}
+
+function show_crib_status(decrypt) {
+	var status = '';
+	trial_shown = false;
+	if (crib_trial) {
+		var positions = crib_positions(crib_trial.text, decrypt), name = '"'+shown(crib_trial.text.toUpperCase())+'"';
+		trial_shown = positions.indexOf(crib_trial.pos) != -1;
+		var places = positions.map(function(pos) { return(pos+1); }).join(', ');
+		if (!positions.length) status = name+' fits nowhere.';
+		else if (!trial_shown) status = name+' no longer fits there. It fits at '+places+'.';
+		else status = name+' at position '+(crib_trial.pos+1)+'. It fits at '+places+'.';
+	}
+	document.getElementById('crib_status').textContent = status;
+}
+
+function accept_crib() {
+	if (!trial_shown) {
+		alert('Find a place where the crib fits first.');
+		return;
+	}
+	update_undo();
+	typed_letters = typed_letters.concat(crib_typed(crib_trial.text, crib_trial.pos));
+	crib_trial = null;
+	show_key_change();
+}
+
+function cancel_crib() {
+	crib_trial = null;
+	xlate();
 }
 
 // the J panel
@@ -1207,6 +1361,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>6x6 keys with letters and digits</li>
 <li>Zero shown as &Oslash;, as in The Cryptogram</li>
 <li>Rows can be swapped as well as columns</li>
+<li>Crib search, after BION's Bifid crib drag, with Accept crib</li>
 <li>Start over can be undone</li>
 <li>Auto-sizing cipher box and resizable worksheet area</li>
 <li>Shorter instructions that can be hidden</li>
@@ -1230,6 +1385,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <ul id="instructions" style="margin:6px 0 16px 0;">
 <li>Click a plaintext letter or a key table cell and type a letter. Delete, Backspace, hyphen or Space clear it, Escape cancels, and the arrows move along the plaintext.</li>
 <li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
+<li>To try a crib, type it in the Crib box and press Enter. It is shown in <span class="trial">orange</span> where it fits the typed plaintext and the key table, and the arrows move it. Accept crib types it in.</li>
 <li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
 <li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
@@ -1256,6 +1412,14 @@ Version 2.0 (THE BRUIN, December 2026)
 <INPUT onclick="set_swapping('column')" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
 <INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
 <INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
+<br><br>
+<label>Crib: <INPUT type=text id=crib_entry size=24 autocomplete="off" spellcheck="false" onkeydown="if (event.key == 'Enter') find_crib()" data-tip="A probable word, with - for any unknown letter. Press Enter or Find crib to place it." ></label>
+<INPUT onclick="find_crib()" type=button value="Find crib" data-tip="Place the crib at the first position that fits the typed plaintext and the key table" >
+<INPUT onclick="move_crib(-1)" type=button value="<- Crib left" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick="move_crib(1)" type=button value="Crib right ->" data-tip="Move the crib to the next position that fits" >
+<INPUT onclick="accept_crib()" type=button value="Accept crib" style="margin-left:40px;" data-tip="Type the crib into the plaintext here; later cribs must fit around it" >
+<INPUT onclick="cancel_crib()" type=button value="Cancel crib" data-tip="Take the crib off without typing it in" >
+<div id="crib_status" style="margin-top:6px; min-height:1.2em;"></div>
 </div>
 <div id="merge_actions" style="display:none;">
 Click the yellow box of the J to merge, then the yellow box of the J to merge it into.<br>
