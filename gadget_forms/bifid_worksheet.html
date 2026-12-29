@@ -442,12 +442,12 @@ function work_out() {
 			if (letters.length > n) problem(axis, k, 'More than '+n+' letters');
 		});
 	});
-	same_cell_letters(listed, arms, numbers).forEach(function(letters) {
-		var message = 'The Js put '+letters.map(function(letter) { return(shown(letter.toUpperCase())); }).join(' and ')
-			+' in the same row and the same column, which is one cell';
-		listed.forEach(function(j, index) {
-			if (arm_coordinates(arms[index]).some(function(coordinate) { return(letters.indexOf(coordinate.charAt(0)) != -1); }))
-				problem('js', index, message);
+	same_cell_letters(listed, arms, numbers).forEach(function(clash) {
+		function names(indexes) { return(and_list(indexes.map(function(index) { return(j_name(arms[index])); }))); }
+		var message = and_list(clash.letters.map(function(letter) { return(shown(letter.toUpperCase())); }))
+			+' would share a cell: their rows are tied by '+names(clash.row_js)+', and their columns by '+names(clash.column_js);
+		clash.row_js.concat(clash.column_js).forEach(function(index) {
+			if ((problems.js[index] || []).indexOf(message) == -1) problem('js', index, message);
 		});
 	});
 	var forced = {};
@@ -484,9 +484,23 @@ function same_cell_letters(listed, arms, numbers) {
 		if (!parent[letter+'0'] || !parent[letter+'1']) return;
 		var row = root(letter+'0'), column = root(letter+'1');
 		if (numbered[row] && numbered[column]) return;
-		(by_cell[row+' '+column] = by_cell[row+' '+column] || []).push(letter);
+		var cell = by_cell[row+' '+column] = by_cell[row+' '+column] || { letters: [], row: row, column: column };
+		cell.letters.push(letter);
 	});
-	return(Object.keys(by_cell).map(function(cell) { return(by_cell[cell]); }).filter(function(letters) { return(letters.length > 1); }));
+	function js_in(group) { return(listed.map(function(j, index) { return(index); }).filter(function(index) { return(root('J'+index) == group); })); }
+	return(Object.keys(by_cell).map(function(key) { return(by_cell[key]); })
+		.filter(function(cell) { return(cell.letters.length > 1); })
+		.map(function(cell) { return({ letters: cell.letters, row_js: js_in(cell.row), column_js: js_in(cell.column) }); }));
+}
+
+// a J as the solver reads it: the row arm left to right, then the column arm top down, the diagonal letter ending both
+function j_name(arms) {
+	var rows = arms.rows.concat(arms.diagonal), columns = arms.columns.slice().reverse().concat(arms.diagonal);
+	return(shown((rows.join('')+'/'+columns.join('')).toUpperCase()));
+}
+
+function and_list(items) {
+	return(items.length < 2 ? items.join('') : items.slice(0, -1).join(', ')+' and '+items[items.length-1]);
 }
 
 function typed_at(pos) {
@@ -806,25 +820,27 @@ function j_html(j, index, equalities, work, placed) {
 	var corner_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == diagonal);
 	var numbers = work.numbers[index], problems = work.problems.js[index];
 	var done = arm_coordinates(arms).every(function(coordinate) { return(placed[coordinate.charAt(0)]); });
+	var problem_tip = problems ? problems.join('. ')+'. ' : '';
 	var number_tip = problems ? problems.join('. ')
 		: numbers.length ? 'Numbered '+numbers[0]+': its row letters are in row '+numbers[0]+' and its column letters in column '+numbers[0]
 		: 'Not numbered yet. Drag the J onto a row or column label of the key table to number it.';
 	for (var level=arms.columns.length-1;level>=0;level--)
-		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(index, arms.columns[level], 1)+'<td></td></tr>';
-	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(index, letter, 0)); }).join('')
+		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(index, arms.columns[level], 1, problem_tip)+'<td></td></tr>';
+	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(index, letter, 0, problem_tip)); }).join('')
 		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+'" data-corner="1"'+(diagonal ? ' data-diagonal="'+diagonal+'"' : '')
-		+' data-tip="'+(diagonal ? 'Click to show where this letter came from, and again for the whole J.' : 'Click to show where this J came from.')+' Drag the J onto another J to merge them, or onto a key label to number it; right-click here to split it.">'
+		+' data-tip="'+problem_tip+(diagonal ? 'Click to show where this letter came from, and again for the whole J.' : 'Click to show where this J came from.')+' Drag the J onto another J to merge them, or onto a key label to number it; right-click here to split it.">'
 		+shown(arms.diagonal.join('').toUpperCase())+'</td>'
 		+'<td class="j_number" data-corner="1" data-tip="'+number_tip+'">'+(numbers.join(',') || (problems ? '!' : ''))+'</td></tr>';
-	return('<div class="j'+(problems ? ' j_problem' : '')+(done ? ' j_done' : '')+'" draggable="true" data-j="'+index+'">'
+	return('<div class="j'+(problems ? ' j_problem' : '')+(done ? ' j_done' : '')+'" draggable="true" data-j="'+index+'"'
+		+(problems ? ' data-tip="'+problems.join('. ')+'"' : '')+'>'
 		+pick_box_html(index)+'<table>'+s+'</table></div>');
 }
 
-function j_letter_html(index, letter, axis) {
+function j_letter_html(index, letter, axis, problem_tip) {
 	var coordinate = letter+axis;
 	var letter_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == coordinate);
 	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+'" data-coordinate="'+coordinate+'"'
-		+' data-tip="Click to show where this letter came from">'+shown(letter.toUpperCase())+'</td>');
+		+' data-tip="'+problem_tip+'Click to show where this letter came from">'+shown(letter.toUpperCase())+'</td>');
 }
 
 function pick_box_html(index) {
@@ -1132,6 +1148,8 @@ var tooltip_timer;
 // a delay keeps tooltips from flashing up as the cursor passes over the buttons
 function schedule_tooltip(e) {
 	var element = e.target;
+	// the empty cells and margins of a J with a contradiction still show why
+	if (!element.getAttribute('data-tip') && element.closest('.j_problem')) element = element.closest('.j_problem');
 	var tip = element.getAttribute('data-tip');
 	hide_tooltip();
 	if (!tip) return;
