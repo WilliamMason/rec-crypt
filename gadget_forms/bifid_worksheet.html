@@ -33,6 +33,7 @@
 .j_row { background:#404040; color:white; border:1px solid black; }
 .j_column { background:white; border:1px solid black; }
 .j_corner { background:white; border:3px solid black; font-weight:bold; }
+.j td.j_added { font-style:italic; text-decoration:underline; }
 .j td.traced { outline:3px solid #ff8000; outline-offset:-1px; }
 .pick_box { width:20px; height:20px; background:yellow; border:1px solid black; text-align:center; cursor:pointer; }
 .drop_target { outline:2px dashed blue; outline-offset:3px; }
@@ -48,6 +49,7 @@
 .j_problem .j_number { color:red; }
 .j_done { opacity:0.45; }
 #j_menu { display:none; position:absolute; padding:4px; background:white; border:1px solid gray; z-index:10; }
+#j_menu input { display:block; width:100%; text-align:left; }
 </style>
 <script type="text/javascript">
 
@@ -360,8 +362,8 @@ function tip_equalities() {
 	return(equalities);
 }
 
-// Js keep the solver's merges. Equalities the tip no longer gives drop out of them, and new ones
-// become two-letter Js at the end of the panel.
+// Js keep the solver's merges and the letters the solver added. Equalities the tip no longer gives drop
+// out of them, and new ones become two-letter Js at the end of the panel.
 function reconcile_js(equalities) {
 	var in_a_j = {};
 	js = js.map(function(j) {
@@ -370,10 +372,10 @@ function reconcile_js(equalities) {
 			in_a_j[name] = true;
 			return(keep);
 		});
-		return({ equalities: kept, number: j.number });
-	}).filter(function(j) { return(j.equalities.length > 0); });
+		return({ equalities: kept, number: j.number, added: j.added });
+	}).filter(function(j) { return(j.equalities.length+j.added.length > 0); });
 	Object.keys(equalities).forEach(function(name) {
-		if (!in_a_j[name]) js.push({ equalities: [name], number: 0 });
+		if (!in_a_j[name]) js.push({ equalities: [name], number: 0, added: [] });
 	});
 }
 
@@ -383,6 +385,7 @@ function j_arms(j, equalities) {
 	j.equalities.forEach(function(name) {
 		equalities[name].coordinates.forEach(function(coordinate) { coordinates[coordinate] = true; });
 	});
+	j.added.forEach(function(coordinate) { coordinates[coordinate] = true; });
 	function on_axis(axis) {
 		return(Object.keys(coordinates).filter(function(coordinate) { return(coordinate.charAt(1) == axis); })
 			.map(function(coordinate) { return(coordinate.charAt(0)); }).sort());
@@ -1008,11 +1011,12 @@ function j_html(j, index, equalities, work, placed) {
 	var number_tip = problems ? problems.join('. ')
 		: numbers.length ? 'Numbered '+numbers[0]+': its row letters are in row '+numbers[0]+' and its column letters in column '+numbers[0]
 		: 'Not numbered yet. Drag the J onto a row or column label of the key table to number it.';
+	var corner_added = arms.diagonal.some(function(letter) { return(j.added.indexOf(letter+'0') != -1 || j.added.indexOf(letter+'1') != -1); });
 	for (var level=arms.columns.length-1;level>=0;level--)
-		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(index, arms.columns[level], 1, problem_tip)+'<td></td></tr>';
-	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(index, letter, 0, problem_tip)); }).join('')
-		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+'" data-corner="1"'+(diagonal ? ' data-diagonal="'+diagonal+'"' : '')
-		+' data-tip="'+problem_tip+(diagonal ? 'Click to show where this letter came from, and again for the whole J.' : 'Click to show where this J came from.')+' Drag the J onto another J to merge them, or onto a key label to number it; right-click here to split it.">'
+		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(j, index, arms.columns[level], 1, problem_tip)+'<td></td></tr>';
+	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(j, index, letter, 0, problem_tip)); }).join('')
+		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+(corner_added ? ' j_added' : '')+'" data-corner="1"'+(diagonal ? ' data-diagonal="'+diagonal+'"' : '')
+		+' data-tip="'+problem_tip+(diagonal ? 'Click to show where this letter came from, and again for the whole J.' : 'Click to show where this J came from.')+' Drag the J onto another J to merge them, or onto a key label to number it. Right-click to split it or to add a letter.">'
 		+shown(arms.diagonal.join('').toUpperCase())+'</td>'
 		+'<td class="j_number" data-corner="1" data-tip="'+number_tip+'">'+(numbers.join(',') || (problems ? '!' : ''))+'</td></tr>';
 	return('<div class="j'+(problems ? ' j_problem' : '')+(done ? ' j_done' : '')+'" draggable="true" data-j="'+index+'"'
@@ -1020,11 +1024,12 @@ function j_html(j, index, equalities, work, placed) {
 		+pick_box_html(index)+'<table>'+s+'</table></div>');
 }
 
-function j_letter_html(index, letter, axis, problem_tip) {
-	var coordinate = letter+axis;
+function j_letter_html(j, index, letter, axis, problem_tip) {
+	var coordinate = letter+axis, added = j.added.indexOf(coordinate) != -1;
 	var letter_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == coordinate);
-	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+'" data-coordinate="'+coordinate+'"'
-		+' data-tip="'+problem_tip+'Click to show where this letter came from">'+shown(letter.toUpperCase())+'</td>');
+	var tip = added ? 'Added by you, not given by the tip. Right-click to take it out.' : 'Click to show where this letter came from';
+	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+(added ? ' j_added' : '')+'" data-coordinate="'+coordinate+'"'
+		+' data-tip="'+problem_tip+tip+'">'+shown(letter.toUpperCase())+'</td>');
 }
 
 function pick_box_html(index) {
@@ -1040,7 +1045,7 @@ function restore_jpanel() {
 		|| 'Type a tip into the plaintext to make Js.';
 }
 
-// merging and splitting Js
+// merging and splitting Js; letters the solver added belong to the whole J, so a split drops them
 
 function merge_js(source, target) {
 	var from = js[source], to = js[target], numbers = work_out().numbers;
@@ -1051,6 +1056,7 @@ function merge_js(source, target) {
 	}
 	update_undo();
 	to.equalities = to.equalities.concat(from.equalities);
+	from.added.forEach(function(coordinate) { add_once(to.added, coordinate); });
 	to.number = to.number || from.number;
 	js.splice(source, 1);
 	redraw();
@@ -1064,7 +1070,7 @@ function split_js(indexes) {
 	update_undo();
 	js = [].concat.apply([], js.map(function(j, index) {
 		if (indexes.indexOf(index) == -1) return([j]);
-		return(j.equalities.map(function(name) { return({ equalities: [name], number: 0 }); }));
+		return(j.equalities.map(function(name) { return({ equalities: [name], number: 0, added: [] }); }));
 	}));
 	redraw();
 }
@@ -1155,12 +1161,23 @@ document.addEventListener('dragend', function() {
 	drag_source = -1;
 });
 
+function j_menu_button(label, action, tip) {
+	return('<INPUT type=button value="'+label+'" onclick="document.getElementById(\'j_menu\').style.display=\'none\'; '+action+'" data-tip="'+tip+'" >');
+}
+
 function show_j_menu(e) {
-	var corner = element_of(e).closest('[data-corner]');
-	if (!corner) return;
+	var j = element_of(e).closest('.j');
+	if (!j) return;
 	e.preventDefault();
-	menu_j = Number(corner.closest('.j').dataset.j);
+	menu_j = Number(j.dataset.j);
 	var menu = document.getElementById('j_menu');
+	menu.innerHTML = j_menu_button('Split', 'split_js([menu_j])', 'Split this J back into the two-letter Js it was made of')
+		+j_menu_button('Add a row letter', 'add_to_j(0)', 'Add a letter you have deduced is in this J\'s row')
+		+j_menu_button('Add a column letter', 'add_to_j(1)', 'Add a letter you have deduced is in this J\'s column')
+		+js[menu_j].added.map(function(coordinate) {
+			var letter = shown(coordinate.charAt(0).toUpperCase()), arm = coordinate.charAt(1) == '0' ? 'row' : 'column';
+			return(j_menu_button('Take out '+letter+' from the '+arm+' arm', 'take_from_j(\''+coordinate+'\')', 'Take out the '+letter+' you added'));
+		}).join('');
 	menu.style.left = e.pageX+'px';
 	menu.style.top = e.pageY+'px';
 	menu.style.display = 'block';
@@ -1172,9 +1189,36 @@ function hide_j_menu(e) {
 }
 document.addEventListener('mousedown', hide_j_menu);
 
-function split_from_menu() {
-	document.getElementById('j_menu').style.display = 'none';
-	split_js([menu_j]);
+// a letter whose coordinate is already in a J is tied to that J by the tip, so the two Js are merged instead
+function add_to_j(axis) {
+	var arm = axis == 0 ? 'row' : 'column';
+	var answer = prompt('Letter to add to this J\'s '+arm+' arm:');
+	if (answer === null) return;
+	var letter = read_zeroes(answer.trim().toLowerCase());
+	if (key_size == 5 && letter == 'j') letter = 'i';
+	if (letter.length != 1 || alphabet().indexOf(letter) == -1) {
+		alert('Type a single letter'+(key_size == 6 ? ' or digit.' : '.'));
+		return;
+	}
+	var coordinate = letter+axis, equalities = tip_equalities(), name = shown(letter.toUpperCase());
+	var holder = js.findIndex(function(j) { return(arm_coordinates(j_arms(j, equalities)).indexOf(coordinate) != -1); });
+	if (holder == menu_j) {
+		alert(name+' is already in this J\'s '+arm+'.');
+		return;
+	}
+	if (holder != -1) {
+		alert(name+'\'s '+arm+' is already in the J '+j_name(j_arms(js[holder], equalities))+'. Merge the two Js instead.');
+		return;
+	}
+	update_undo();
+	js[menu_j].added.push(coordinate);
+	redraw();
+}
+
+function take_from_j(coordinate) {
+	update_undo();
+	js[menu_j].added.splice(js[menu_j].added.indexOf(coordinate), 1);
+	redraw();
 }
 
 // starting again
@@ -1239,8 +1283,11 @@ function parse_js(str) {
 		var saved = JSON.parse(str);
 		var valid = Array.isArray(saved) && saved.every(function(j) {
 			return(Array.isArray(j.equalities) && j.equalities.every(function(name) { return(/^.[01]=.[01]$/.test(name) && is_symbol(name.charAt(0)) && is_symbol(name.charAt(3))); })
-				&& Number.isInteger(j.number) && j.number >= 0 && j.number <= key_size);
+				&& Number.isInteger(j.number) && j.number >= 0 && j.number <= key_size
+				&& (j.added === undefined || Array.isArray(j.added) && j.added.every(function(coordinate) { return(/^.[01]$/.test(coordinate) && is_symbol(coordinate.charAt(0))); })));
 		});
+		// saved before letters could be added to Js
+		if (valid) saved.forEach(function(j) { j.added = j.added || []; });
 		return(valid ? saved : null);
 	} catch (e) {
 		return(null);
@@ -1371,6 +1418,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Keyboard entry of plaintext and key letters</li>
 <li>SHMOO's Js built from a typed tip</li>
 <li>Tracing, merging and splitting Js</li>
+<li>Deduced letters can be added to a J's row or column arm</li>
 <li>Numbering Js on the key table, with row and column labels</li>
 <li>Forced placement and contradiction checks, which can be turned off</li>
 <li>Period can be changed while solving</li>
@@ -1405,7 +1453,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
 <li>To try a crib, type it in the Crib box and press Enter. It must fit the typed plaintext and the key table. Where it is placed, the whole crib is shown in <span class="trial">orange</span>, letters already typed included, and the arrows move it. A period stands for an unknown letter: ITS....WHENITS is ITS, any four letters, then WHENITS. Accept crib types it in.</li>
 <li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
-<li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
+<li>Drag a J onto another J to merge them. Right-click a J to split it, or to add a letter you have deduced to its row or column arm; added letters are <i><u>underlined in italics</u></i>. The buttons below merge and split too.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
 <li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js, and so are the coordinates above the plaintext. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
 </ul>
@@ -1458,7 +1506,7 @@ Each splits back into the two-letter Js it was made of.<br><br>
 </div>
 </div>
 
-<div id="j_menu"><INPUT type=button value="Split" onclick="split_from_menu()" data-tip="Split this J back into the two-letter Js it was made of" ></div>
+<div id="j_menu"></div>
 <div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 <script type="text/javascript">
 show_instructions(instructions_wanted());
