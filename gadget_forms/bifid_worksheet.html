@@ -86,6 +86,10 @@ function read_zeroes(text) {
 	return(text.replace(/[\u00d8\u00f8]/g, '0'));
 }
 
+function checking() {
+	return(document.getElementById('perform_checks').checked);
+}
+
 function alphabet() {
 	return(ALPHABETS[key_size]);
 }
@@ -393,6 +397,7 @@ function work_out() {
 	var listed = solving_flag ? js : []; // saved Js wait for the period before their equalities are known
 	var problems = { js: {}, cells: {}, rows: {}, columns: {} };
 	function problem(where, index, message) {
+		if (!checking()) return;
 		(problems[where][index] = problems[where][index] || []).push(message);
 	}
 	var arms = listed.map(function(j) { return(j_arms(j, equalities)); });
@@ -577,14 +582,20 @@ function coordinate_html(coordinate, mark) {
 	return(mark ? '<span class="'+mark+'">'+coordinate_label(coordinate)+'</span>' : coordinate_label(coordinate));
 }
 
+function show_checks() {
+	restore_keyblock();
+	restore_jpanel();
+	xlate();
+}
+
 function plaintext_html(pos, plaintext, mark) {
 	var letter = typed_at(pos), names = [], tip = 'Position '+(pos+1);
 	var color = plaintext == old_xlation[pos] ? 'blue' : 'red';
 	if (letter == '-') letter = plaintext;
-	else if (plaintext == '-') {
+	else if (plaintext == '-' || !checking()) {
 		color = '';
 		names.push('typed');
-		tip += ': typed, not given by the key table yet';
+		tip += plaintext == '-' ? ': typed, not given by the key table yet' : ': typed';
 	}
 	else if (plaintext != letter) {
 		color = '';
@@ -861,7 +872,7 @@ function restore_jpanel() {
 function merge_js(source, target) {
 	var from = js[source], to = js[target], numbers = work_out().numbers;
 	var from_number = numbers[source].join(','), to_number = numbers[target].join(',');
-	if (from_number && to_number && from_number != to_number) {
+	if (checking() && from_number && to_number && from_number != to_number) {
 		alert('These Js have different numbers, '+from_number+' and '+to_number+', so they cannot be merged.');
 		return;
 	}
@@ -1183,7 +1194,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>SHMOO's Js built from a typed tip</li>
 <li>Tracing, merging and splitting Js</li>
 <li>Numbering Js on the key table, with row and column labels</li>
-<li>Forced placement and contradiction checks</li>
+<li>Forced placement and contradiction checks, which can be turned off</li>
 <li>Period can be changed while solving</li>
 <li>J in the ciphertext read as I</li>
 <li>6x6 keys with letters and digits</li>
@@ -1204,6 +1215,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <label><b>Period:</b> <INPUT type=text id=period_entry size=3 autocomplete="off" onkeydown="period_key(event)" onchange="change_period()" data-tip="Type the period and press Enter; it can be changed at any time" ></label>
 <INPUT type=button id=start_button value="Start solving" onclick="start_solving()" data-tip="Split the ciphertext into period groups and start solving" >
 <label style="margin-left:40px;"><INPUT type=checkbox id=show_work autocomplete="off" onclick="xlate()" checked > Show coordinates</label>
+<label style="margin-left:40px;" data-tip="Untick to stop the worksheet marking contradictions and refusing merges of Js with different numbers"><INPUT type=checkbox id=perform_checks autocomplete="off" onclick="show_checks()" checked > Check for contradictions</label>
 <label style="margin-left:40px;" data-tip="A 6x6 key holds the 26 letters and the digits 0 to 9. It is chosen by itself when the ciphertext has a digit, and can be changed only before solving starts."><INPUT type=checkbox id=six_by_six autocomplete="off" > 6x6 key (letters and digits)</label>
 </div>
 <div id="instructions_area">
@@ -1214,7 +1226,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
 <li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
-<li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js. Red marks a contradiction: point at it to see why.</li>
+<li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
 </ul>
 </div>
 <div id="worksheet">
