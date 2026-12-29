@@ -653,10 +653,10 @@ function group_html(start, end, decrypt, show_work, marks) {
 }
 
 // Each period group is a block of stacked lines, so the browser would copy one group after another.
-// Copying instead gives each line of groups as it is on screen: ciphertext, plaintext, then a blank line.
-// The key table follows.
+// Copying instead gives each line of groups as it is on screen: ciphertext, the coordinates if they are
+// shown, plaintext, then a blank line. The key table follows.
 function copy_text(groups) {
-	var decrypt = get_decrypt(), lines = [], top = null;
+	var decrypt = get_decrypt(), show_work = document.getElementById('show_work').checked, lines = [], top = null;
 	groups.forEach(function(group) {
 		if (group.offsetTop !== top) lines.push([]);
 		top = group.offsetTop;
@@ -671,6 +671,8 @@ function copy_text(groups) {
 	}
 	return(lines.map(function(starts) {
 		return(line_text(starts, function(pos) { return(code_array[pos]); })+'\n'
+			+(show_work ? line_text(starts, function(pos) { return(coordinate_label(decrypt[pos].row)); })+'\n'
+				+line_text(starts, function(pos) { return(coordinate_label(decrypt[pos].column)); })+'\n' : '')
 			+line_text(starts, function(pos) { return(typed_at(pos) != '-' ? typed_at(pos) : decrypt[pos].plaintext); }));
 	}).join('\n\n')+'\n\n'+key_text());
 }
@@ -1508,7 +1510,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Drag a J onto another J to merge them. Right-click a J to split it, or to add a letter you have deduced to its row or column arm; added letters are <i><u>underlined in italics</u></i>. The buttons below merge and split too.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
 <li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js, and so are the coordinates above the plaintext. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
-<li>Copy cipher and plaintext, or selecting in the box and copying, gives the ciphertext with the plaintext under it, a line of groups at a time, followed by the key table.</li>
+<li>Copy cipher and plaintext, or selecting in the box and copying, gives the ciphertext with the plaintext under it, a line of groups at a time, followed by the key table. The coordinates are copied too while Show coordinates is ticked.</li>
 </ul>
 </div>
 <div id="worksheet">
