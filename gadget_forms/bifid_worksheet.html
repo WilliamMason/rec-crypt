@@ -1525,23 +1525,22 @@ Version 2.0 (THE BRUIN, December 2026)
 <INPUT onclick="do_undo()" id=undo_button type=button value="Undo" autocomplete="off" style="margin-left:40px;" data-tip="Undo the last change" >
 <INPUT onclick="do_redo()" id=redo_button type=button value="Redo" autocomplete="off" data-tip="Redo the last undone change" >
 <br><br>
-<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table, typed plaintext and Js in this browser" >
-<INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
-<INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
-<INPUT onclick="copy_cipher()" type=button value="Copy cipher and plaintext" style="margin-left:40px;" data-tip="Copy the ciphertext with the plaintext under it, a line of period groups at a time, as the box shows them, and then the key table" >
-<br><br><br>
-<INPUT onclick="set_swapping('row')" type=button value="Swap rows in key" data-tip="Choose two rows of the key table and swap them, along with the matching columns" >
-<INPUT onclick="set_swapping('column')" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
-<INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
-<INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
-<br><br>
 <label>Crib: <INPUT type=text id=crib_entry size=24 autocomplete="off" spellcheck="false" onkeydown="if (event.key == 'Enter') find_crib()" data-tip="A probable word, with a period for each unknown letter, as in its....whenits. Press Enter or Find crib to place it." ></label>
 <INPUT onclick="find_crib()" type=button value="Find crib" data-tip="Place the crib at the first position that fits the typed plaintext and the key table" >
 <INPUT onclick="move_crib(-1)" type=button value="<- Crib left" data-tip="Move the crib to the previous position that fits" >
 <INPUT onclick="move_crib(1)" type=button value="Crib right ->" data-tip="Move the crib to the next position that fits" >
 <INPUT onclick="accept_crib()" type=button value="Accept crib" style="margin-left:40px;" data-tip="Type the crib into the plaintext here; later cribs must fit around it" >
 <INPUT onclick="cancel_crib()" type=button value="Cancel crib" data-tip="Take the crib off without typing it in" >
-<div id="crib_status" style="margin-top:6px; min-height:1.2em;"></div>
+<div id="crib_status" style="margin:6px 0 10px 0; min-height:1.2em;"></div>
+<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table, typed plaintext and Js in this browser" >
+<INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
+<INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
+<INPUT onclick="copy_cipher()" type=button value="Copy cipher and plaintext" style="margin-left:40px;" data-tip="Copy the ciphertext with the plaintext under it, a line of period groups at a time, as the box shows them, and then the key table" >
+<br><br>
+<INPUT onclick="set_swapping('row')" type=button value="Swap rows in key" data-tip="Choose two rows of the key table and swap them, along with the matching columns" >
+<INPUT onclick="set_swapping('column')" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
+<INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
+<INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
 </div>
 <div id="merge_actions" style="display:none;">
 Click the yellow box of the J to merge, then the yellow box of the J to merge it into.<br>
