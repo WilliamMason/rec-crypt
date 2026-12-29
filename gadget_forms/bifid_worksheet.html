@@ -840,19 +840,20 @@ function do_swap() {
 function read_crib() {
 	var text = read_zeroes(document.getElementById('crib_entry').value.toLowerCase());
 	if (key_size == 5) text = text.replace(/j/g, 'i');
-	return(text.split('').filter(function(letter) { return(letter == '-' || alphabet().indexOf(letter) != -1); }).join(''));
+	text = text.replace(/-/g, '.');
+	return(text.split('').filter(function(letter) { return(letter == '.' || alphabet().indexOf(letter) != -1); }).join(''));
 }
 
-// the crib's letters that would be new typed letters, a hyphen matching any letter
+// the crib's letters that would be new typed letters, a period matching any letter
 function crib_typed(text, pos) {
 	return(text.split('').map(function(letter, k) { return({ pos: pos+k, letter: letter }); })
-		.filter(function(typed) { return(typed.letter != '-' && typed_at(typed.pos) == '-'); }));
+		.filter(function(typed) { return(typed.letter != '.' && typed_at(typed.pos) == '-'); }));
 }
 
 function crib_fits(text, pos, decrypt) {
 	var clash = text.split('').some(function(letter, k) {
 		var typed = typed_at(pos+k), given = decrypt[pos+k].plaintext;
-		return(letter != '-' && ((typed != '-' && typed != letter) || (given != '-' && given != letter)));
+		return(letter != '.' && ((typed != '-' && typed != letter) || (given != '-' && given != letter)));
 	});
 	return(!clash && consistent(typed_letters.concat(crib_typed(text, pos))));
 }
@@ -911,7 +912,7 @@ function crib_positions(text, decrypt) {
 function trial_letter(pos) {
 	if (!trial_shown || pos < crib_trial.pos || pos >= crib_trial.pos+crib_trial.text.length) return('');
 	var letter = crib_trial.text.charAt(pos-crib_trial.pos);
-	return(letter == '-' ? '' : letter);
+	return(letter == '.' ? '' : letter);
 }
 
 function find_crib() {
@@ -920,8 +921,8 @@ function find_crib() {
 		return;
 	}
 	var text = read_crib();
-	if (!text.replace(/-/g, '')) {
-		alert('Type a crib first. A hyphen in it matches any letter.');
+	if (!text.replace(/\./g, '')) {
+		alert('Type a crib first. A period in it matches any letter.');
 		return;
 	}
 	if (text.length > code_array.length) {
@@ -1362,6 +1363,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Zero shown as &Oslash;, as in The Cryptogram</li>
 <li>Rows can be swapped as well as columns</li>
 <li>Crib search, after BION's Bifid crib drag, with Accept crib</li>
+<li>Periods in a crib for unknown letters, as in ITS....WHENITS</li>
 <li>Start over can be undone</li>
 <li>Auto-sizing cipher box and resizable worksheet area</li>
 <li>Shorter instructions that can be hidden</li>
@@ -1385,7 +1387,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <ul id="instructions" style="margin:6px 0 16px 0;">
 <li>Click a plaintext letter or a key table cell and type a letter. Delete, Backspace, hyphen or Space clear it, Escape cancels, and the arrows move along the plaintext.</li>
 <li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
-<li>To try a crib, type it in the Crib box and press Enter. It is shown in <span class="trial">orange</span> where it fits the typed plaintext and the key table, and the arrows move it. Accept crib types it in.</li>
+<li>To try a crib, type it in the Crib box and press Enter. It is shown in <span class="trial">orange</span> where it fits the typed plaintext and the key table, and the arrows move it. A period stands for an unknown letter: ITS....WHENITS is ITS, any four letters, then WHENITS. Accept crib types it in.</li>
 <li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
 <li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
@@ -1413,7 +1415,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
 <INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
 <br><br>
-<label>Crib: <INPUT type=text id=crib_entry size=24 autocomplete="off" spellcheck="false" onkeydown="if (event.key == 'Enter') find_crib()" data-tip="A probable word, with - for any unknown letter. Press Enter or Find crib to place it." ></label>
+<label>Crib: <INPUT type=text id=crib_entry size=24 autocomplete="off" spellcheck="false" onkeydown="if (event.key == 'Enter') find_crib()" data-tip="A probable word, with a period for each unknown letter, as in its....whenits. Press Enter or Find crib to place it." ></label>
 <INPUT onclick="find_crib()" type=button value="Find crib" data-tip="Place the crib at the first position that fits the typed plaintext and the key table" >
 <INPUT onclick="move_crib(-1)" type=button value="<- Crib left" data-tip="Move the crib to the previous position that fits" >
 <INPUT onclick="move_crib(1)" type=button value="Crib right ->" data-tip="Move the crib to the next position that fits" >
