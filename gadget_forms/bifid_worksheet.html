@@ -442,6 +442,14 @@ function work_out() {
 			if (letters.length > n) problem(axis, k, 'More than '+n+' letters');
 		});
 	});
+	same_cell_letters(listed, arms, numbers).forEach(function(letters) {
+		var message = 'The Js put '+letters.map(function(letter) { return(shown(letter.toUpperCase())); }).join(' and ')
+			+' in the same row and the same column, which is one cell';
+		listed.forEach(function(j, index) {
+			if (arm_coordinates(arms[index]).some(function(coordinate) { return(letters.indexOf(coordinate.charAt(0)) != -1); }))
+				problem('js', index, message);
+		});
+	});
 	var forced = {};
 	alphabet().split('').forEach(function(letter) {
 		var rows = numbers_of[letter+'0'] || [], columns = numbers_of[letter+'1'] || [];
@@ -451,6 +459,34 @@ function work_out() {
 		else forced[cell] = letter;
 	});
 	return({ numbers: numbers, labels: labels, forced: forced, problems: problems });
+}
+
+// Coordinates in one J, or in Js with the same number, are equal. Letters whose rows are equal and whose
+// columns are equal would share a cell. When both are numbered, forced placement reports it as a collision.
+// Js and numbers are named in capitals so they cannot be taken for coordinates such as j0 or n1.
+function same_cell_letters(listed, arms, numbers) {
+	var parent = {}, numbered = {}, by_cell = {};
+	function root(item) {
+		while (parent[item] != item) item = parent[item];
+		return(item);
+	}
+	function join(a, b) {
+		parent[a] = parent[a] || a;
+		parent[b] = parent[b] || b;
+		parent[root(a)] = root(b);
+	}
+	listed.forEach(function(j, index) {
+		arm_coordinates(arms[index]).forEach(function(coordinate) { join(coordinate, 'J'+index); });
+		if (numbers[index].length == 1) join('J'+index, 'N'+numbers[index][0]);
+	});
+	Object.keys(parent).forEach(function(item) { if (item.charAt(0) == 'N') numbered[root(item)] = true; });
+	alphabet().split('').forEach(function(letter) {
+		if (!parent[letter+'0'] || !parent[letter+'1']) return;
+		var row = root(letter+'0'), column = root(letter+'1');
+		if (numbered[row] && numbered[column]) return;
+		(by_cell[row+' '+column] = by_cell[row+' '+column] || []).push(letter);
+	});
+	return(Object.keys(by_cell).map(function(cell) { return(by_cell[cell]); }).filter(function(letters) { return(letters.length > 1); }));
 }
 
 function typed_at(pos) {
