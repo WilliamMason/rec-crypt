@@ -649,7 +649,49 @@ function group_html(start, end, decrypt, show_work, marks) {
 		lines.push(group.map(function(d, k) { return(coordinate_html(axis == 0 ? d.row : d.column, marks.coordinates[(start+k)+'.'+axis])); }));
 	});
 	lines.push(group.map(function(d, k) { return(plaintext_html(start+k, d.plaintext, marks.plaintext[start+k])); }));
-	return('<div class="period_group">'+lines.map(function(line) { return(line.join(' ')); }).join('\n')+'</div>');
+	return('<div class="period_group" data-start="'+start+'">'+lines.map(function(line) { return(line.join(' ')); }).join('\n')+'</div>');
+}
+
+// Each period group is a block of stacked lines, so the browser would copy one group after another.
+// Copying instead gives each line of groups as it is on screen: ciphertext, plaintext, then a blank line.
+function copy_text(groups) {
+	var decrypt = get_decrypt(), lines = [], top = null;
+	groups.forEach(function(group) {
+		if (group.offsetTop !== top) lines.push([]);
+		top = group.offsetTop;
+		lines[lines.length-1].push(Number(group.dataset.start));
+	});
+	function line_text(starts, letter_at) {
+		return(starts.map(function(start) {
+			var letters = '';
+			for (var pos=start;pos<Math.min(start+period, code_array.length);pos++) letters += letter_at(pos);
+			return(shown(letters));
+		}).join(' '));
+	}
+	return(lines.map(function(starts) {
+		return(line_text(starts, function(pos) { return(code_array[pos]); })+'\n'
+			+line_text(starts, function(pos) { return(typed_at(pos) != '-' ? typed_at(pos) : decrypt[pos].plaintext); }));
+	}).join('\n\n')+'\n');
+}
+
+document.addEventListener('copy', function(e) {
+	var selection = window.getSelection(), box = document.getElementById('cipher_box');
+	if (!box || !solving_flag || selection.isCollapsed) return;
+	var groups = Array.prototype.filter.call(box.querySelectorAll('.period_group'), function(group) { return(selection.containsNode(group, true)); });
+	if (!groups.length) return;
+	e.clipboardData.setData('text/plain', copy_text(groups));
+	e.preventDefault();
+});
+
+function copy_cipher() {
+	if (!solving_flag) {
+		alert('Enter the cipher and the period first.');
+		return;
+	}
+	var selection = window.getSelection();
+	selection.selectAllChildren(cipher_box());
+	document.execCommand('copy');
+	selection.removeAllRanges();
 }
 
 // the box is made once per cipher so a width the user dragged it to survives redraws
@@ -1433,6 +1475,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Shorter instructions that can be hidden</li>
 <li>Position and button tooltips</li>
 <li>More reliable save and retrieve</li>
+<li>Copying gives the ciphertext with the plaintext under it, line by line</li>
 </ul>
 <center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
 </div>
@@ -1456,6 +1499,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <li>Drag a J onto another J to merge them. Right-click a J to split it, or to add a letter you have deduced to its row or column arm; added letters are <i><u>underlined in italics</u></i>. The buttons below merge and split too.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
 <li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js, and so are the coordinates above the plaintext. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
+<li>Copy cipher and plaintext, or selecting in the box and copying, gives the ciphertext with the plaintext under it, a line of groups at a time.</li>
 </ul>
 </div>
 <div id="worksheet">
@@ -1473,6 +1517,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table, typed plaintext and Js in this browser" >
 <INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
 <INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
+<INPUT onclick="copy_cipher()" type=button value="Copy cipher and plaintext" style="margin-left:40px;" data-tip="Copy the ciphertext with the plaintext under it, a line of period groups at a time, as the box shows them" >
 <br><br><br>
 <INPUT onclick="set_swapping('row')" type=button value="Swap rows in key" data-tip="Choose two rows of the key table and swap them, along with the matching columns" >
 <INPUT onclick="set_swapping('column')" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
