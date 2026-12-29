@@ -583,6 +583,8 @@ function coordinate_html(coordinate, mark) {
 }
 
 function show_checks() {
+	try { localStorage.setItem('bifid.checks', checking() ? 'on' : 'off'); }
+	catch (e) {}
 	restore_keyblock();
 	restore_jpanel();
 	xlate();
@@ -1119,7 +1121,12 @@ function get_from_disk() {
 	else alert('The saved period is missing or damaged. Enter the period to go on.');
 }
 
-// failing to remember the choice is harmless, so storage errors are ignored; Clear work from disk leaves it alone
+// failing to remember these choices is harmless, so storage errors are ignored; Clear work from disk leaves them alone
+function checks_wanted() {
+	try { return(localStorage.getItem('bifid.checks') != 'off'); }
+	catch (e) { return(true); }
+}
+
 function instructions_wanted() {
 	try { return(localStorage.getItem('bifid.instructions') != 'hidden'); }
 	catch (e) { return(true); }
@@ -1273,6 +1280,7 @@ Each splits back into the two-letter Js it was made of.<br><br>
 <div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 <script type="text/javascript">
 show_instructions(instructions_wanted());
+document.getElementById('perform_checks').checked = checks_wanted();
 reset_key();
 restore_keyblock();
 restore_jpanel();
