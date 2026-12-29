@@ -1,762 +1,1583 @@
-<!-- Bifid scratchpad with column swapping, in javascript -->
-<!-- add  undo and redo --->
+<!-- Bifid scratchpad with row and column swapping, in javascript -->
+<!-- version 2.0, keyboard entry, auto-sizing cipher box, changeable period, safer saving. -->
+<!DOCTYPE html>
 <HTML>
 <!-- written by BION -->
 <HEAD>
 <link rel="shortcut icon" href="Bicon16_alt2.ico">
 <TITLE>Bifid Worksheet</TITLE>
+<style>
+#outputblock { font-family:monospace; font-size:15px; overflow-x:auto; cursor:default; }
+#cipher_place { font-family:monospace; max-width:100%; box-sizing:border-box; }
+#cipher_box { width:88ch; min-width:4ch; max-width:100%; box-sizing:border-box; padding:10px; background:white; resize:horizontal; overflow:auto; }
+.period_group { display:inline-block; vertical-align:top; margin:0 2ch 0.8em 0; white-space:pre; }
+#keyblock { font-family:monospace; font-size:15px; padding:10px; cursor:default; }
+#keyblock table { border-collapse:collapse; }
+#keyblock td, #keyblock th { width:24px; height:22px; padding:0; text-align:center; font-weight:normal; }
+#keyblock td { border:2px solid black; }
+.key_cell { background:white; color:blue; }
+[data-pos] { cursor:pointer; }
+.typed { color:green; font-weight:bold; }
+.conflicting { color:black; background:#ffb0b0; text-decoration:line-through; }
+.key_cell.selected, [data-pos].selected { background:#80d0ff; }
+.swap_box { background:yellow; }
+.tip { text-decoration:underline; }
+.trial { background:#ffc870; font-weight:bold; }
+.trace_row { background:#404040; color:white !important; outline:1px solid black; }
+.trace_column { background:#c8c8c8; outline:1px solid black; }
+#worksheet { display:flex; align-items:flex-start; gap:40px; margin-top:10px; }
+#jpanel { display:flex; flex-wrap:wrap; align-items:flex-end; gap:14px 22px; max-width:900px; padding:10px; font-family:monospace; font-size:15px; }
+.j { display:flex; align-items:flex-end; gap:4px; cursor:grab; }
+.j table { border-collapse:collapse; }
+.j td { width:22px; height:20px; padding:0; text-align:center; }
+.j_row { background:#404040; color:white; border:1px solid black; }
+.j_column { background:white; border:1px solid black; }
+.j_corner { background:white; border:3px solid black; font-weight:bold; }
+.j td.j_added { font-style:italic; text-decoration:underline; }
+.j td.traced { outline:3px solid #ff8000; outline-offset:-1px; }
+.pick_box { width:20px; height:20px; background:yellow; border:1px solid black; text-align:center; cursor:pointer; }
+.drop_target { outline:2px dashed blue; outline-offset:3px; }
+#keyblock th.row_label { width:auto; min-width:64px; padding:0 6px; text-align:right; letter-spacing:2px; background:#e8e8e8; }
+#keyblock th.column_label { height:auto; vertical-align:bottom; background:#e8e8e8; }
+.column_label div { min-height:92px; display:flex; flex-direction:column; justify-content:flex-end; line-height:15px; }
+.label_placed { color:#a0a0a0; }
+.label_problem { background:#ffb0b0 !important; }
+.key_cell.forced { color:#a000a0; }
+.key_cell.problem { background:#ffb0b0; }
+.j td.j_number { width:auto; padding-left:5px; font-weight:bold; }
+.j_problem table { outline:2px solid red; outline-offset:2px; }
+.j_problem .j_number { color:red; }
+.j_done { opacity:0.45; }
+#j_menu { display:none; position:absolute; padding:4px; background:white; border:1px solid gray; z-index:10; }
+#j_menu input { display:block; width:100%; text-align:left; }
+.button_row { margin-bottom:6px; }
+#crib_status:empty { display:none; }
+</style>
 <script type="text/javascript">
 
-// undo and redo routines and variables
+var ALPHABETS = { 5: 'abcdefghiklmnopqrstuvwxyz', 6: 'abcdefghijklmnopqrstuvwxyz0123456789' }; // 5x5 has no j
+var key_size = 5;
 
+var bif_key = {}; // cell name (row then column, counted from 0) to letter
+var typed_letters = []; // plaintext the key does not give yet, as {pos, letter}, oldest first
 var undo_array = [];
 var redo_array = [];
-var undo_index = 0;
-var redo_index = 0;
 
-function do_undo(){
-    var i,j;
+var data = '';
+var code_array = [];
+var period = 0;
+var solving_flag = 0;
+var old_xlation = [];
 
-    if (undo_index == 0) return;
-    redo_array[redo_index] = [];
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		redo_array[redo_index][digits.charAt(i)+digits.charAt(j)] = bif_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-    redo_index++;
-    undo_index--;    
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		bif_key[ digits.charAt(i)+digits.charAt(j) ] = undo_array[undo_index][digits.charAt(i)+digits.charAt(j)];
-	}
-    document.getElementById('redo_button').disabled = false;
-    restore_keyblock(0);
-    xlate();
+var selected_cell = null;
+var selected_pos = -1;
+var swapping = ''; // 'row' or 'column' while choosing a pair to swap
+var lines_selected = [];
+
+var js = []; // SHMOO's Js in panel order, each the names of the tip's equalities the solver grouped, and its number
+var traced = null; // the J whose sources are highlighted, as {j, coordinate}: '' for the whole J, or a coordinate, or a bare letter for the diagonal box
+var picking = ''; // 'merge' or 'split' while the solver picks Js by their yellow boxes
+var picked = [];
+var crib_trial = null; // the crib being tried, as {text, pos}, until it is accepted or cancelled
+var trial_shown = false; // whether crib_trial fits where it is, so its letters are drawn
+var drag_source = -1;
+var drop_element = null;
+var menu_j = -1;
+
+// The Cryptogram prints zero as a slashed O so it is not taken for the letter O; the worksheet does the same
+var ZERO = '\u00d8';
+function shown(symbols) {
+	return(symbols.replace(/0/g, ZERO));
 }
-function do_redo(){
-    var i,j;
-    
-    if (redo_index == 0)
-        return;
-    redo_index--;
-    undo_index++;
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		bif_key[ digits.charAt(i)+digits.charAt(j) ] = redo_array[redo_index][digits.charAt(i)+digits.charAt(j)];
-	}
-    restore_keyblock(0);
-    xlate();
+function read_zeroes(text) {
+	return(text.replace(/[\u00d8\u00f8]/g, '0'));
 }
 
-function update_undo(){
-    var i,j;
-
-    undo_array[undo_index] = [];
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		undo_array[undo_index][digits.charAt(i)+digits.charAt(j)] = bif_key[ digits.charAt(i)+digits.charAt(j) ];
-	}
-    undo_index++;
-    redo_index = 0;
-
+function checking() {
+	return(document.getElementById('perform_checks').checked);
 }
 
-
-//next definition needed by Internet explorer, firefox already has it
-if (!Array.prototype.indexOf)
-{
-  Array.prototype.indexOf = function(elt /*, from*/)
-  {
-    var len = this.length;
-
-    var from = Number(arguments[1]) || 0;
-    from = (from < 0)
-         ? Math.ceil(from)
-         : Math.floor(from);
-    if (from < 0)
-      from += len;
-
-    for (; from < len; from++)
-    {
-      if (from in this &&
-          this[from] === elt)
-        return from;
-    }
-    return -1;
-  };
+function alphabet() {
+	return(ALPHABETS[key_size]);
 }
 
-var code,crib_pos,cribtext;
-var symbols="abcdefghiklmnopqrstuvwxyz-"; // no j
-var digits="0123456789";
-var wdigits=".123456789"; // put in dot for (index = -1) +1, =0, slot to show nothing entered yet
-var letters="ABCDEFGHIKLMNOPQRSTUVWXYZ-"; // no J
-val_letter_selected=0;
-var fire_fox=!document.all;
-var dobj, solving_flag =0;
-var asize = 5;
-var line_len = 90;
-var crib_entered=0;
-var line_limit;
-var last_cell;
-var old_xlation;
-
-//try associative array for key
-var bif_key = new Array();
-var columns_selected = new Array();
-
-var period,buf_len;
-var code_array=[];
-
-var data;
-
-function get_decrypt(){
-       var i,j,k, index,x,y;
-       var c1,c2,c3,c4;
-       var xinverse={};
-       var yinverse={};
-       var work_array = [];
-       var plain_text=[];
-       var top_work=[];
-       var bot_work = [];
-
-    // get inverse key 
-    for (i=0;i<symbols.length;i++){
-        xinverse[symbols.charAt(i)]='-';
-        yinverse[symbols.charAt(i)]='-';
-    }
-    for (i=0;i<asize;i++)for (j=0;j<asize;j++){
-        c1 = digits.charAt(i);
-        c2 = digits.charAt(j);
-        c3 = bif_key[c1+c2];
-        if (c3 != '-'){
-            xinverse[c3]=c2;
-            yinverse[c3]=c1;
-        }
-    }
-	index =  y = 0;
-    for (x=0;x<buf_len;x++) {
-        c3 = code_array[x].toLowerCase();
-        c1 = yinverse[c3];
-        c2 = xinverse[c3];
-        work_array[index++] = c1;
-        work_array[index++] = c2;
-        if ( index == 2*period) { /* array is filled */
-                for (k=0;k<index/2;k++){
-                    top_work[y] = wdigits.charAt(digits.indexOf(work_array[k])+1);
-                    bot_work[y] = wdigits.charAt(digits.indexOf(work_array[k+period])+1);
-                    if ( work_array[k] != '-' && work_array[k+period] != '-')
-                        plain_text[y++]=bif_key[ work_array[k]+ work_array[k+period]];
-                    else plain_text[y++] = '-';
-                }
-                index = 0;
-        } /* end if */
-    } /* next x */
-    if (index !=0 ) /* finish partially filled work_array */
-            for (k=0;k<index/2;k++) {
-                    top_work[y] = wdigits.charAt(digits.indexOf(work_array[k])+1);
-                    bot_work[y] = wdigits.charAt(digits.indexOf(work_array[k+index/2])+1);
-                    if ( work_array[k] != '-' && work_array[k+index/2] != '-')
-                        plain_text[y++]=bif_key[ work_array[k]+ work_array[k+index/2]];
-                    else plain_text[y++] = '-';
-            }
-    return([plain_text,top_work,bot_work]);
+function key_cells() {
+	var cells = [];
+	for (var row=0;row<key_size;row++)
+		for (var column=0;column<key_size;column++)
+			cells.push(cell_name(row, column));
+	return(cells);
 }
 
+function cell_name(row, column) {
+	return(''+row+column);
+}
+
+function key_string() {
+	return(key_cells().map(function(cell) { return(bif_key[cell]); }).join(''));
+}
+
+function load_key_string(str) {
+	key_cells().forEach(function(cell, k) { bif_key[cell] = str.charAt(k); });
+}
+
+function is_key_string(str) {
+	return(str != null && str.length == key_size*key_size &&
+		str.split('').every(function(c) { return((alphabet()+'-').indexOf(c) != -1); }));
+}
+
+function empty_key() {
+	load_key_string('-'.repeat(key_size*key_size));
+}
+
+function clear_work() {
+	empty_key();
+	typed_letters = [];
+	js = [];
+}
 
 function reset_key() {
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		bif_key[ digits.charAt(i)+digits.charAt(j) ] = '-';
+	clear_work();
+	undo_array = [];
+	redo_array = [];
+}
+
+// undo and redo
+
+function snapshot() {
+	return({ key: key_string(), typed: typed_letters.slice(), js: JSON.parse(JSON.stringify(js)) });
+}
+
+function apply_snapshot(work) {
+	load_key_string(work.key);
+	typed_letters = work.typed.slice();
+	js = JSON.parse(JSON.stringify(work.js));
+	show_key_change();
+}
+
+function update_undo() {
+	undo_array.push(snapshot());
+	redo_array = [];
+}
+
+function do_undo() {
+	redo_array.push(snapshot());
+	apply_snapshot(undo_array.pop());
+}
+
+function do_redo() {
+	undo_array.push(snapshot());
+	apply_snapshot(redo_array.pop());
+}
+
+function show_key_change() {
+	redraw();
+}
+
+function redraw() {
+	traced = null;
+	if (solving_flag) reconcile_js(tip_equalities());
+	restore_keyblock();
+	restore_jpanel();
+	xlate();
+}
+
+// ciphertext and period entry
+
+function input_ok(ciphertext) {
+	solving_flag = 0;
+	document.getElementById('outputblock').innerHTML = 'Ciphertext: (Type or paste cipher into this box, then enter the period and press Enter)<BR>'
+		+'<TEXTAREA id=cipher_place rows=3 cols=90></TEXTAREA>';
+	document.getElementById('cipher_place').value = shown(ciphertext);
+	crib_trial = null;
+	document.getElementById('crib_status').textContent = '';
+	document.getElementById('six_by_six').disabled = false;
+	document.getElementById('start_button').style.display = '';
+	fit_cipher_box();
+}
+
+function fit_cipher_box() {
+	var box = document.getElementById('cipher_place');
+	box.style.height = 'auto';
+	box.style.height = (box.scrollHeight + box.offsetHeight - box.clientHeight)+'px'; // textarea height includes its border
+}
+document.addEventListener('input', function(e) {
+	if (e.target.id != 'cipher_place') return;
+	var box = e.target, caret = box.selectionStart;
+	if (box.value.indexOf('0') != -1) {
+		box.value = shown(box.value);
+		box.setSelectionRange(caret, caret);
 	}
-    undo_index = redo_index = 0;
+	fit_cipher_box();
+});
+
+function cipher_letters(text) {
+	if (key_size == 6) return(text.toUpperCase().replace(/[^A-Z0-9]/g, '').split(''));
+	return(text.toUpperCase().replace(/J/g, 'I').replace(/[^A-Z]/g, '').split(''));
 }
 
-function input_ok() {
-	var s='Ciphertext: (Type or paste cipher into this box, then enter period)<BR>';
-	s=s+'<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>';
-	
-	document.getElementById('outputblock').innerHTML=s;	
-    s= '<br><span style="font-weight:bold;">Enter period=></span>';
-    s += '<input type = text name=period_entry  size = 3 onKeyPress="checkEnter(event)">';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    s += '<input type="button" value="retrieve work from disk" onclick="get_from_disk()">';
-    
-	document.getElementById('key_lenblock').innerHTML=s;	
-	document.getElementById('caption1').style.display="none";
-	document.getElementById('caption2').style.display="none";
-	document.getElementById('keyblock').style.display="none";
-	document.getElementById('letterblock').style.display="none";
-    document.getElementById('button_actions').style.display="none";
-    
+// the key size is settled when solving starts: 6x6 when the ciphertext has a digit or the box is ticked
+function set_key_size(size) {
+	var box = document.getElementById('six_by_six');
+	box.checked = size == 6;
+	box.disabled = true;
+	if (size == key_size) return;
+	key_size = size;
+	reset_key();
 }
 
+// the period written in str, or 0 when it is not a whole number above zero
+function parse_period(str) {
+	return(/^\s*\d+\s*$/.test(str || '') ? parseInt(str, 10) : 0);
+}
 
-function setup_code() {
-    //var data; // no global
-    var i,c;
-	data = document.ciphertext.cipher_place.value;
-	data = data.toUpperCase();
-	code = '';
-    buf_len = 0;
-    code_array = [];
-	for (i=0;i<data.length;i++) {
-		c = data.charAt(i);
-		if ( letters.indexOf(c) >-1 && letters.indexOf(c) < 26) {
-            code += c;
-            code_array[buf_len++]=c
+function show_period() {
+	document.getElementById('period_entry').value = period || '';
+}
+
+function start_solving() {
+	var text = read_zeroes(document.getElementById('cipher_place').value);
+	var size = document.getElementById('six_by_six').checked || /\d/.test(text) ? 6 : 5;
+	if (!/[A-Za-z0-9]/.test(text)) {
+		alert('Type or paste a cipher into the box first.');
+		return;
+	}
+	if (!read_period()) return;
+	set_key_size(size);
+	data = text;
+	code_array = cipher_letters(text);
+	typed_letters = typed_letters.filter(function(typed) { return(typed.pos < code_array.length); });
+	old_xlation = code_array.map(function() { return('-'); });
+	solving_flag = 1;
+	document.getElementById('start_button').style.display = 'none';
+	redraw();
+}
+
+function read_period() {
+	var entered = parse_period(document.getElementById('period_entry').value);
+	if (!entered) {
+		alert('The period must be a whole number, 1 or more.');
+		if (solving_flag) show_period();
+		return(false);
+	}
+	period = entered;
+	show_period();
+	return(true);
+}
+
+// the confirm box takes the focus from the period box, which fires its change event a second time
+var confirming_period = false;
+
+function change_period() {
+	var entry = document.getElementById('period_entry');
+	if (!solving_flag || entry.value == period || confirming_period) return;
+	if (parse_period(entry.value) && js.some(function(j) { return(j.equalities.length > 1 || j.number); })) {
+		confirming_period = true;
+		var go_on = confirm('Changing the period changes every equality your tip gives, so all your merged Js and J numbers will be lost. Undo cannot bring them back.\n\nChange the period anyway?');
+		confirming_period = false;
+		if (!go_on) {
+			show_period();
+			return;
 		}
 	}
-	solving_flag=1;
-	old_xlation = ['-'];
-	for (i = 0;i<code_array.length;i++)
-		old_xlation[i]= '-';
-    line_limit = period*Math.floor( 40/(period));
-    undo_index = redo_index = 0;
-}	
+	if (read_period()) redraw();
+}
 
+function period_key(e) {
+	if (e.key != 'Enter') return;
+	e.preventDefault();
+	if (solving_flag) change_period();
+	else start_solving();
+}
 
+// decryption
 
+function cells_by_letter(key) {
+	var cells = {};
+	key_cells().forEach(function(cell) { cells[key[cell]] = cell; });
+	delete cells['-'];
+	return(cells);
+}
+
+// the solver's key with the letters forced placement fills in
+function current_key(work) {
+	var key = Object.assign({}, bif_key), forced = (work || work_out()).forced;
+	Object.keys(forced).forEach(function(cell) { key[cell] = forced[cell]; });
+	return(key);
+}
+
+// a letter's row and column, from its place in the key or else from the numbered Js; unknown ones are '-'
+function known_coordinates(letter, cells, numbers_of) {
+	if (cells[letter]) return(cells[letter]);
+	return([0, 1].map(function(axis) {
+		var numbers = numbers_of[letter+axis] || [];
+		return(numbers.length == 1 ? numbers[0]-1 : '-');
+	}).join(''));
+}
+
+// Each period group's coordinates, read off letter by letter, hold all of the plaintext's rows
+// followed by all of its columns.
+function get_decrypt() {
+	var work = work_out(), key = current_key(work), cells = cells_by_letter(key), decrypt = [];
+	for (var start=0;start<code_array.length;start+=period) {
+		var group = code_array.slice(start, start+period);
+		var coordinates = group.map(function(letter) { return(known_coordinates(letter.toLowerCase(), cells, work.numbers_of)); }).join('');
+		group.forEach(function(letter, k) {
+			var row = coordinates.charAt(k), column = coordinates.charAt(k+group.length);
+			decrypt.push({ plaintext: key[row+column] || '-', row: row, column: column });
+		});
+	}
+	return(decrypt);
+}
+
+// SHMOO's Js
+
+// The row and the column of the plaintext at pos are each a row (axis 0) or column (axis 1) of a
+// ciphertext letter in its period group, read off the group's coordinates letter by letter.
+function ciphertext_coordinate(pos, axis) {
+	var start = pos-pos % period;
+	var place = pos-start+axis*Math.min(period, code_array.length-start);
+	return({ index: start+Math.floor(place/2), axis: place % 2 });
+}
+
+// a coordinate is named by its letter and axis, so 'e0' is E's row and 'e1' is E's column
+function typed_coordinates(typed, axis) {
+	var source = ciphertext_coordinate(typed.pos, axis);
+	return([typed.letter+axis, code_array[source.index].toLowerCase()+source.axis]);
+}
+
+// Each typed letter makes its row and its column equal to coordinates of ciphertext letters. Every
+// equality is listed once, with the plaintext positions and axes it comes from. Naturals, which make
+// a coordinate equal to itself, say nothing and are left out.
+function tip_equalities() {
+	var equalities = {};
+	if (!solving_flag) return(equalities);
+	typed_letters.forEach(function(typed) {
+		[0, 1].forEach(function(axis) {
+			var coordinates = typed_coordinates(typed, axis).sort();
+			var name = coordinates.join('=');
+			if (coordinates[0] == coordinates[1]) return;
+			if (!equalities[name]) equalities[name] = { coordinates: coordinates, sources: [] };
+			equalities[name].sources.push({ pos: typed.pos, axis: axis });
+		});
+	});
+	return(equalities);
+}
+
+// Js keep the solver's merges and the letters the solver added. Equalities the tip no longer gives drop
+// out of them, and new ones become two-letter Js at the end of the panel.
+function reconcile_js(equalities) {
+	var in_a_j = {};
+	js = js.map(function(j) {
+		var kept = j.equalities.filter(function(name) {
+			var keep = equalities[name] && !in_a_j[name];
+			in_a_j[name] = true;
+			return(keep);
+		});
+		return({ equalities: kept, number: j.number, added: j.added });
+	}).filter(function(j) { return(j.equalities.length+j.added.length > 0); });
+	Object.keys(equalities).forEach(function(name) {
+		if (!in_a_j[name]) js.push({ equalities: [name], number: 0, added: [] });
+	});
+}
+
+// the letters on a J's row arm, on its column arm, and in its diagonal box, each in alphabetical order
+function j_arms(j, equalities) {
+	var coordinates = {};
+	j.equalities.forEach(function(name) {
+		equalities[name].coordinates.forEach(function(coordinate) { coordinates[coordinate] = true; });
+	});
+	j.added.forEach(function(coordinate) { coordinates[coordinate] = true; });
+	function on_axis(axis) {
+		return(Object.keys(coordinates).filter(function(coordinate) { return(coordinate.charAt(1) == axis); })
+			.map(function(coordinate) { return(coordinate.charAt(0)); }).sort());
+	}
+	var rows = on_axis('0'), columns = on_axis('1');
+	var diagonal = rows.filter(function(letter) { return(columns.indexOf(letter) != -1); });
+	function off_diagonal(letter) { return(diagonal.indexOf(letter) == -1); }
+	return({ rows: rows.filter(off_diagonal), columns: columns.filter(off_diagonal), diagonal: diagonal });
+}
+
+function arm_coordinates(arms) {
+	return(arms.rows.map(function(letter) { return(letter+'0'); })
+		.concat(arms.columns.map(function(letter) { return(letter+'1'); }))
+		.concat([].concat.apply([], arms.diagonal.map(function(letter) { return([letter+'0', letter+'1']); }))));
+}
+
+function add_once(list, item) {
+	if (list.indexOf(item) == -1) list.push(item);
+}
+
+// What follows from the solver's work: each J's numbers, from being dragged onto the key and from its
+// letters the solver placed; the letters forced placement fills in, where a letter's row and column
+// both come from numbered Js; the key labels; and every contradiction, by where it is marked.
+function work_out() {
+	var equalities = tip_equalities(), placed = cells_by_letter(bif_key), n = key_size;
+	var listed = solving_flag ? js : []; // saved Js wait for the period before their equalities are known
+	var problems = { js: {}, cells: {}, rows: {}, columns: {} };
+	function problem(where, index, message) {
+		if (!checking()) return;
+		(problems[where][index] = problems[where][index] || []).push(message);
+	}
+	var arms = listed.map(function(j) { return(j_arms(j, equalities)); });
+	var numbers = listed.map(function(j, index) {
+		var found = j.number ? [j.number] : [];
+		arm_coordinates(arms[index]).forEach(function(coordinate) {
+			var cell = placed[coordinate.charAt(0)];
+			if (cell) add_once(found, Number(cell.charAt(coordinate.charAt(1)))+1);
+		});
+		return(found.sort());
+	});
+	var numbers_of = {}; // each coordinate's numbers, from the Js holding it that have one number
+	listed.forEach(function(j, index) {
+		var a = arms[index];
+		if (a.rows.length+a.diagonal.length > n) problem('js', index, 'More than '+n+' letters on its row arm');
+		if (a.columns.length+a.diagonal.length > n) problem('js', index, 'More than '+n+' letters on its column arm');
+		if (a.diagonal.length > 1) problem('js', index, 'More than one letter in its diagonal box, which is a single cell');
+		if (numbers[index].length > 1) {
+			problem('js', index, 'Numbered both '+numbers[index].join(' and ')+' by the key');
+			arm_coordinates(a).forEach(function(coordinate) {
+				var cell = placed[coordinate.charAt(0)];
+				if (cell) problem('cells', cell, shown(coordinate.charAt(0).toUpperCase())+' is placed here, but its J is numbered '+numbers[index].join(' and '));
+			});
+		}
+		if (numbers[index].length != 1) return;
+		arm_coordinates(a).forEach(function(coordinate) { add_once(numbers_of[coordinate] = numbers_of[coordinate] || [], numbers[index][0]); });
+	});
+	var labels = { rows: [], columns: [] };
+	for (var k=0;k<n;k++) {
+		labels.rows.push([]);
+		labels.columns.push([]);
+	}
+	Object.keys(numbers_of).forEach(function(coordinate) {
+		var letter = coordinate.charAt(0), axis = coordinate.charAt(1) == '0' ? 'row' : 'column';
+		if (numbers_of[coordinate].length > 1) {
+			listed.forEach(function(j, index) {
+				if (numbers[index].length == 1 && arm_coordinates(arms[index]).indexOf(coordinate) != -1)
+					problem('js', index, shown(letter.toUpperCase())+"'s "+axis+' is also in a J with another number');
+			});
+			return;
+		}
+		labels[axis+'s'][numbers_of[coordinate][0]-1].push(letter);
+	});
+	['rows', 'columns'].forEach(function(axis) {
+		labels[axis].forEach(function(letters, k) {
+			letters.sort();
+			if (letters.length > n) problem(axis, k, 'More than '+n+' letters');
+		});
+	});
+	same_cell_letters(listed, arms, numbers).forEach(function(clash) {
+		function names(indexes) { return(and_list(indexes.map(function(index) { return(j_name(arms[index])); }))); }
+		var message = and_list(clash.letters.map(function(letter) { return(shown(letter.toUpperCase())); }))
+			+' would share a cell: their rows are tied by '+names(clash.row_js)+', and their columns by '+names(clash.column_js);
+		clash.row_js.concat(clash.column_js).forEach(function(index) {
+			if ((problems.js[index] || []).indexOf(message) == -1) problem('js', index, message);
+		});
+	});
+	var forced = {};
+	alphabet().split('').forEach(function(letter) {
+		var rows = numbers_of[letter+'0'] || [], columns = numbers_of[letter+'1'] || [];
+		if (placed[letter] || rows.length != 1 || columns.length != 1) return;
+		var cell = cell_name(rows[0]-1, columns[0]-1), other = bif_key[cell] != '-' ? bif_key[cell] : forced[cell];
+		if (other) problem('cells', cell, 'The numbered Js put both '+shown(other.toUpperCase())+' and '+shown(letter.toUpperCase())+' here');
+		else forced[cell] = letter;
+	});
+	return({ numbers: numbers, numbers_of: numbers_of, labels: labels, forced: forced, problems: problems });
+}
+
+// Coordinates in one J, or in Js with the same number, are equal. Letters whose rows are equal and whose
+// columns are equal would share a cell. When both are numbered, forced placement reports it as a collision.
+// Js and numbers are named in capitals so they cannot be taken for coordinates such as j0 or n1.
+function same_cell_letters(listed, arms, numbers) {
+	var parent = {}, numbered = {}, by_cell = {};
+	function root(item) {
+		while (parent[item] != item) item = parent[item];
+		return(item);
+	}
+	function join(a, b) {
+		parent[a] = parent[a] || a;
+		parent[b] = parent[b] || b;
+		parent[root(a)] = root(b);
+	}
+	listed.forEach(function(j, index) {
+		arm_coordinates(arms[index]).forEach(function(coordinate) { join(coordinate, 'J'+index); });
+		if (numbers[index].length == 1) join('J'+index, 'N'+numbers[index][0]);
+	});
+	Object.keys(parent).forEach(function(item) { if (item.charAt(0) == 'N') numbered[root(item)] = true; });
+	alphabet().split('').forEach(function(letter) {
+		if (!parent[letter+'0'] || !parent[letter+'1']) return;
+		var row = root(letter+'0'), column = root(letter+'1');
+		if (numbered[row] && numbered[column]) return;
+		var cell = by_cell[row+' '+column] = by_cell[row+' '+column] || { letters: [], row: row, column: column };
+		cell.letters.push(letter);
+	});
+	function js_in(group) { return(listed.map(function(j, index) { return(index); }).filter(function(index) { return(root('J'+index) == group); })); }
+	return(Object.keys(by_cell).map(function(key) { return(by_cell[key]); })
+		.filter(function(cell) { return(cell.letters.length > 1); })
+		.map(function(cell) { return({ letters: cell.letters, row_js: js_in(cell.row), column_js: js_in(cell.column) }); }));
+}
+
+// a J as the solver reads it: the row arm left to right, then the column arm top down, the diagonal letter ending both
+function j_name(arms) {
+	var rows = arms.rows.concat(arms.diagonal), columns = arms.columns.slice().reverse().concat(arms.diagonal);
+	return(shown((rows.join('')+'/'+columns.join('')).toUpperCase()));
+}
+
+function and_list(items) {
+	return(items.length < 2 ? items.join('') : items.slice(0, -1).join(', ')+' and '+items[items.length-1]);
+}
+
+function typed_at(pos) {
+	var typed = typed_letters.filter(function(t) { return(t.pos == pos); })[0];
+	return(typed ? typed.letter : '-');
+}
+
+function place_plaintext_letter(pos, letter) {
+	if (letter == typed_at(pos)) return;
+	update_undo();
+	typed_letters = typed_letters.filter(function(typed) { return(typed.pos != pos); });
+	if (letter != '-') typed_letters.push({ pos: pos, letter: letter });
+}
+
+// tracing
+
+function is_traced(coordinate) {
+	return(!traced.coordinate || coordinate == traced.coordinate || coordinate.charAt(0) == traced.coordinate);
+}
+
+// the tip positions, with their axes, behind the traced J or the traced letter in it
+function traced_sources(equalities) {
+	if (!traced) return([]);
+	return([].concat.apply([], js[traced.j].equalities.map(function(name) {
+		var equality = equalities[name];
+		return(equality.coordinates.some(is_traced) ? equality.sources : []);
+	})));
+}
+
+// rows are marked dark and columns light, as SHMOO shades them
+function trace_marks(equalities) {
+	var marks = { plaintext: {}, ciphertext: {}, coordinates: {} };
+	function mark(where, index, axis) {
+		if (where[index] != 'trace_row') where[index] = axis == 0 ? 'trace_row' : 'trace_column';
+	}
+	traced_sources(equalities).forEach(function(source) {
+		var ciphertext = ciphertext_coordinate(source.pos, source.axis);
+		mark(marks.plaintext, source.pos, source.axis);
+		mark(marks.coordinates, source.pos+'.'+source.axis, source.axis);
+		mark(marks.ciphertext, ciphertext.index, ciphertext.axis);
+	});
+	return(marks);
+}
+
+function trace(e) {
+	var element = element_of(e), j = element.closest('.j'), next = null;
+	if (element.dataset.pick) {
+		pick_j(Number(element.dataset.pick));
+		return;
+	}
+	if (j && element.dataset.coordinate) next = { j: Number(j.dataset.j), coordinate: element.dataset.coordinate };
+	else if (j && element.dataset.corner) {
+		var index = Number(j.dataset.j), letter = element.dataset.diagonal || '';
+		// a diagonal letter is traced first, and the whole J on a second click
+		if (traced && traced.j == index && traced.coordinate == letter) letter = '';
+		next = { j: index, coordinate: letter };
+	}
+	if (!next && !traced) return;
+	traced = next;
+	restore_jpanel();
+	xlate();
+}
+document.addEventListener('click', trace);
+
+function element_of(e) {
+	return(e.target.nodeType == 1 ? e.target : e.target.parentElement);
+}
+
+function coordinate_label(coordinate) {
+	return(coordinate == '-' ? '.' : Number(coordinate)+1);
+}
+
+function coordinate_html(coordinate, mark) {
+	return(mark ? '<span class="'+mark+'">'+coordinate_label(coordinate)+'</span>' : coordinate_label(coordinate));
+}
+
+function show_checks() {
+	try { localStorage.setItem('bifid.checks', checking() ? 'on' : 'off'); }
+	catch (e) {}
+	restore_keyblock();
+	restore_jpanel();
+	xlate();
+}
+
+function plaintext_html(pos, plaintext, mark) {
+	var letter = typed_at(pos), trial = trial_letter(pos), names = [], tip = 'Position '+(pos+1);
+	var color = plaintext == old_xlation[pos] ? 'blue' : 'red';
+	if (letter == '-' && trial) {
+		color = '';
+		letter = trial;
+		tip += ': crib being tried, not accepted yet';
+	}
+	else if (letter == '-') letter = plaintext;
+	else if (plaintext == '-' || !checking()) {
+		color = '';
+		names.push('typed');
+		tip += plaintext == '-' ? ': typed, not given by the key table yet' : ': typed';
+	}
+	else if (plaintext != letter) {
+		color = '';
+		names.push('conflicting');
+		tip += ': typed, but the key table gives '+shown(plaintext);
+	}
+	else {
+		names.push('tip');
+		tip += ': typed, and given by the key table';
+	}
+	if (in_trial(pos)) {
+		names.push('trial');
+		if (!trial) tip += ', inside the crib being tried';
+	}
+	if (mark) names.push(mark);
+	if (pos == selected_pos) names.push('selected');
+	return('<span data-pos="'+pos+'" data-tip="'+tip+'" class="'+names.join(' ')+'" style="color:'+color+'">'+shown(letter)+'</span>');
+}
+
+function group_html(start, end, decrypt, show_work, marks) {
+	var group = decrypt.slice(start, end);
+	var lines = [group.map(function(d, k) {
+		var mark = marks.ciphertext[start+k];
+		return('<span data-tip="Position '+(start+k+1)+'"'+(mark ? ' class="'+mark+'"' : '')+'>'+shown(code_array[start+k])+'</span>');
+	})];
+	if (show_work) [0, 1].forEach(function(axis) {
+		lines.push(group.map(function(d, k) { return(coordinate_html(axis == 0 ? d.row : d.column, marks.coordinates[(start+k)+'.'+axis])); }));
+	});
+	lines.push(group.map(function(d, k) { return(plaintext_html(start+k, d.plaintext, marks.plaintext[start+k])); }));
+	return('<div class="period_group" data-start="'+start+'">'+lines.map(function(line) { return(line.join(' ')); }).join('\n')+'</div>');
+}
+
+// Each period group is a block of stacked lines, so the browser would copy one group after another.
+// Copying instead gives each line of groups as it is on screen: ciphertext, the coordinates if they are
+// shown, plaintext, then a blank line. The key table follows.
+function copy_text(groups) {
+	var decrypt = get_decrypt(), show_work = document.getElementById('show_work').checked, lines = [], top = null;
+	groups.forEach(function(group) {
+		if (group.offsetTop !== top) lines.push([]);
+		top = group.offsetTop;
+		lines[lines.length-1].push(Number(group.dataset.start));
+	});
+	function line_text(starts, letter_at) {
+		return(starts.map(function(start) {
+			var letters = '';
+			for (var pos=start;pos<Math.min(start+period, code_array.length);pos++) letters += letter_at(pos);
+			return(shown(letters));
+		}).join(' '));
+	}
+	return(lines.map(function(starts) {
+		return(line_text(starts, function(pos) { return(code_array[pos]); })+'\n'
+			+(show_work ? line_text(starts, function(pos) { return(coordinate_label(decrypt[pos].row)); })+'\n'
+				+line_text(starts, function(pos) { return(coordinate_label(decrypt[pos].column)); })+'\n' : '')
+			+line_text(starts, function(pos) { return(typed_at(pos) != '-' ? typed_at(pos) : decrypt[pos].plaintext); }));
+	}).join('\n\n')+'\n\n'+key_text());
+}
+
+function key_text() {
+	var key = current_key(), numbers = [], rows = [];
+	for (var k=1;k<=key_size;k++) numbers.push(k);
+	for (var row=0;row<key_size;row++)
+		rows.push((row+1)+' '+numbers.map(function(k) { return(shown(key[cell_name(row, k-1)])); }).join(' '));
+	return('  '+numbers.join(' ')+'\n'+rows.join('\n')+'\n');
+}
+
+document.addEventListener('copy', function(e) {
+	var selection = window.getSelection(), box = document.getElementById('cipher_box');
+	if (!box || !solving_flag || selection.isCollapsed) return;
+	var groups = Array.prototype.filter.call(box.querySelectorAll('.period_group'), function(group) { return(selection.containsNode(group, true)); });
+	if (!groups.length) return;
+	e.clipboardData.setData('text/plain', copy_text(groups));
+	e.preventDefault();
+});
+
+function copy_cipher() {
+	if (!solving_flag) {
+		alert('Enter the cipher and the period first.');
+		return;
+	}
+	var selection = window.getSelection();
+	selection.selectAllChildren(cipher_box());
+	document.execCommand('copy');
+	selection.removeAllRanges();
+}
+
+// the box is made once per cipher so a width the user dragged it to survives redraws
+function cipher_box() {
+	if (!document.getElementById('cipher_box'))
+		document.getElementById('outputblock').innerHTML = '<div id="cipher_box" data-tip="Drag the bottom right corner to fit more period groups on a line"></div>';
+	return(document.getElementById('cipher_box'));
+}
 
 function xlate() {
-	var state,str,limit,pos,pl,cnt,numb_chars;
-    var plaintext,top_work,bot_work,result,w1,w2;
-    var flag;
-	if (solving_flag ==0) {
-		setup_code();
-		if (solving_flag==0) return;
+	if (!solving_flag) return;
+	var decrypt = get_decrypt(), marks = trace_marks(tip_equalities()), groups = '';
+	var show_work = document.getElementById('show_work').checked;
+	show_crib_status(decrypt);
+	for (var start=0;start<code_array.length;start+=period)
+		groups += group_html(start, start+period, decrypt, show_work, marks);
+	old_xlation = decrypt.map(function(d) { return(d.plaintext); });
+	cipher_box().innerHTML = groups;
+}
+
+// key table
+
+// SHMOO's outer squares become labels: beside each row the letters numbered Js put in it, and above
+// each column the same for columns
+function label_html(letters, axis, k, work, key) {
+	var problems = work.problems[axis+'s'][k];
+	var placed = cells_by_letter(key);
+	var html = letters.map(function(letter) {
+		return(placed[letter] ? '<span class="label_placed">'+shown(letter.toUpperCase())+'</span>' : shown(letter.toUpperCase()));
+	}).join(axis == 'row' ? '' : '<br>');
+	var tip = problems ? problems.join('. ') : 'Drag a J here to number it '+(k+1);
+	return('<th class="'+axis+'_label'+(problems ? ' label_problem' : '')+'" data-label="'+(k+1)+'" data-tip="'+tip+'">'
+		+(axis == 'row' ? html : '<div>'+html+'</div>')+'</th>');
+}
+
+function key_cell_html(cell, work, key) {
+	var names = ['key_cell'], tips = work.problems.cells[cell] || [];
+	if (work.forced[cell]) {
+		names.push('forced');
+		tips = tips.concat(['Filled in from the numbered Js']);
 	}
-    result = get_decrypt();
-    plaintext = result[0];
-    top_work = result[1];
-    bot_work = result[2];
-    flag = document.getElementById('show_work').checked;
-	str='';
-	//str='<style="font-family:monospace; font-size:15px;">';
-	limit=line_limit;
-	numb_chars=code_array.length;
-	if (numb_chars<limit)
-		limit = numb_chars;
-	pos=0;
-	cnt=0;
-	pl='';
-    w1='';
-    w2='';
-	while (pos<numb_chars ) {
-		str = str+code_array[pos]+' ';
+	if (work.problems.cells[cell]) names.push('problem');
+	return('<td class="'+names.join(' ')+'" data-cell="'+cell+'"'+(tips.length ? ' data-tip="'+tips.join('. ')+'"' : '')+'>'+shown(key[cell])+'</td>');
+}
 
-		//ce=code_array[pos];
-        c = plaintext[pos];
-		if ( /*ce[0]==last_cell || ce[1] == last_cell ||*/ old_xlation[pos] != c){
-			old_xlation[pos]=c;
-			c = '<font color="red">'+c+'</font>';
-		}
-		pl = pl+c+'&nbsp;';
-        w1 += top_work[pos]+'&nbsp;';
-        w2 += bot_work[pos]+'&nbsp;';
-		pos++;
-		cnt++;
-        if ( (cnt%period)==0){
-            str += '&nbsp';
-            pl += '&nbsp';
-            w1 += '&nbsp';
-            w2 += '&nbsp';
-        }
-		if (cnt>=limit) {
-            str += '<br>';
-            if (flag)
-                str += w1+'<br>'+w2+'<br>';        
-			//str = str+'<br><font color="blue">'+pl+'</font><br>'
-            str += '<font color="blue">'+pl+'</font><br>'
-    		pl='';
-            w1='';
-            w2='';
-			cnt=0;
-			if (pos+line_limit>numb_chars)
-				limit = numb_chars-pos;;
-		}
+function restore_keyblock() {
+	var work = work_out(), key = current_key(work), column;
+	var s = '<table><tr><th></th><th></th>';
+	for (column=0;column<key_size;column++) s += label_html(work.labels.columns[column], 'column', column, work, key);
+	s += '</tr><tr><th></th><th></th>';
+	for (column=0;column<key_size;column++) s += '<th>'+(column+1)+'</th>';
+	s += '</tr>';
+	for (var row=0;row<key_size;row++) {
+		s += '<tr>'+label_html(work.labels.rows[row], 'row', row, work, key)+'<th>'+(row+1)+'</th>';
+		for (column=0;column<key_size;column++) s += key_cell_html(cell_name(row, column), work, key);
+		if (swapping == 'row') s += swap_box_html(row);
+		s += '</tr>';
 	}
-	document.getElementById('outputblock').innerHTML=str;
-}
-
-
-function selectmouse(e)
-{
-  var fobj       = fire_fox ? e.target : event.srcElement;
-  if (fobj.className.slice(1)=="key") {
-    dobj = fobj;
-	cpos = symbols.indexOf(dobj.className.charAt(0));  
-	letter_selected=1;
-	//reset key
-	letterblock_setup();
-	c=dobj.className.charAt(0);	
-	s= '<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:red">'+c+'</span>';
-	document.getElementById(dobj.id).innerHTML= s;
-	//next 2 lines for debugging
-	//s = "you clicked on "+c;
-	//document.debug.output_area.value= s; 	
-    return false;
-  }
-  else if (fobj.className.slice(2)=="keyblock" && letter_selected) {
-	  dobj = fobj;
-	  letter=symbols.charAt(cpos);
-	  s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:blue">';
-	  s=s+letter+'</span>';
-	  document.getElementById(dobj.id).innerHTML= s;
-	  letter_selected=0;
-	  cell=dobj.className.slice(0,2);
-	  //update key array
-      update_undo();
-      document.getElementById('redo_button').disabled = true;          
-	  //check for duplicate letters and erase old if found
-	  if ( letter != '-' ) {
-		  for (i=0;i<5;i++){
-			  c1 = digits.charAt(i);
-			  for (j=0;j<5;j++) {
-				  c2 = digits.charAt(j);
-				  if (bif_key[c1+c2]==letter && c1+c2 != cell){
-		  			//delete letter at old location
-		  			c = c1+c2;
-		  			bif_key[c] = '-';
-					s= '<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-					s+='-</span>';
-					document.getElementById(c+'keymatrix').innerHTML= s;
-				}
-			}
-		}
-	}						  
-	  bif_key[ cell] = letter;
-	  //reset letter block
-	  letterblock_setup();
-	  last_cell=cell;
-	  xlate();
-      //next 2 lines for debugging
-	  //s = "you put it under pair "+cell+"\n";
-	  //document.debug.output_area.value= s; 	
-      return false;
-  }
-  else if (fobj.className.slice(1)=="keycolumn") {	  
-	  dobj = fobj;
-	  cell=dobj.className.slice(0,1);
-	  //update columns selected array
-	  columns_selected[ cell] ^= 1;
-	  if (columns_selected[ cell]==1) {
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:black">';
-	  	s +='X</span>';
-	   }
-	  else {	   
-	  	s= '<span width="75" height = "75" id ="'+dobj.id+'" class="'+dobj.className+'" style="color:Yellow">';
-	  	s +='&nbsp</span>';
-	   }		  
-	  document.getElementById(dobj.id).innerHTML= s;	
-      //next 3 lines for debugging
-	  //s = "you put it under letter "+cell+"\n";
-	  //s = s+bif_key;
-	  //document.debug.output_area.value= s; 	
-      return false;	  
-  }
-	  
-}
-document.onmousedown=selectmouse;
-
-function letterblock_setup() {
-	var s,i,c;
-	
-	s=''
-
-	for (i=0;i<symbols.length;i++) {
-		c = symbols.charAt(i);
-
-		s = s+'<span width="75" height="75" style="border: 2px solid white;background: white;"  >';
-		s=s+'&nbsp<span width="75" height = "75" id ="'+c+'letter" class="'+c+'key" style="color:blue">';
-		s=s+c+'</span> </span>';
-	}	
-	s=s+'<br>';	
-	document.getElementById('letterblock').innerHTML=s;	
-	last_cell='';
-
-}
-
-function keyblock_setup() {
-	var s,i,c;
-	
-	s='';
-    // column numbers
-    s += '&nbsp;&nbsp;';
-    for (i=0;i<5;i++){
-        c = digits.charAt(i+1);
-		s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silved;"  >';
-		s=s+'&nbsp<span width="75" height = "75" style="color:black">';
-		s=s+c+'</span> </span>';
-    }
-	//two columns of blank place holders
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp;&nbsp;<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp;&nbsp;<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s=s+'<br>';
-	
-	for (i=0;i<5;i++) {
-        s += digits.charAt(i+1)+'&nbsp;';    
-		cr = digits.charAt(i);		
-		//row of key block cells
-		for (j=0;j<5;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-			s=s+'-'+'</span> </span>';
-		}
-		s=s+'<br>';	
-	}	
-	s=s+'<br>';	
-	document.getElementById('keyblock').innerHTML=s;	
-
-}
-
-function start_over() {
-	if (solving_flag==0) {
-		code = document.ciphertext.cipher_place.value;
+	if (swapping == 'column') {
+		s += '<tr><th></th><th></th>';
+		for (column=0;column<key_size;column++) s += swap_box_html(column);
+		s += '</tr>';
 	}
-	reset_key();
-	letterblock_setup()
-	keyblock_setup()
-    xlate();
-}	
-
-function reset() {
-	do_erase = confirm("Erase the current cipher?")
-	if ( do_erase == true) {
-		reset_key();
-		letterblock_setup()
-		keyblock_setup()
-		input_ok();
-		document.ciphertext.cipher_place.value='';
-		solving_flag=0;
-	}	
-}	
-
-
-
-function redirect() {
-	window.location="playfair_lowres.html";
+	document.getElementById('keyblock').innerHTML = s+'</table>';
+	selected_cell = null;
+	document.getElementById('undo_button').disabled = undo_array.length == 0;
+	document.getElementById('redo_button').disabled = redo_array.length == 0;
 }
 
-function screen_check() {
-	if (screen.width <1000) {
-		redirect();
+function plaintext_element(pos) {
+	return(document.querySelector('[data-pos="'+pos+'"]'));
+}
+
+function clear_selection() {
+	if (selected_cell) selected_cell.classList.remove('selected');
+	if (selected_pos != -1) plaintext_element(selected_pos).classList.remove('selected');
+	selected_cell = null;
+	selected_pos = -1;
+}
+
+function select_key_cell(element) {
+	document.activeElement.blur(); // a focused text box would otherwise take the letter typed for the cell
+	selected_cell = element;
+	element.classList.add('selected');
+}
+
+// does nothing past either end of the plaintext
+function select_plaintext(pos) {
+	if (pos < 0 || pos >= code_array.length) return;
+	clear_selection();
+	document.activeElement.blur();
+	selected_pos = pos;
+	plaintext_element(pos).classList.add('selected');
+	plaintext_element(pos).scrollIntoView({ block: 'nearest' });
+}
+
+function place_key_letter(cell, letter) {
+	if (bif_key[cell] == letter) return;
+	update_undo();
+	if (letter != '-')
+		key_cells().forEach(function(old_cell) { if (bif_key[old_cell] == letter) bif_key[old_cell] = '-'; });
+	bif_key[cell] = letter;
+	show_key_change();
+}
+
+// the selection moves along the plaintext so words can be typed in one go
+function type_plaintext_letter(key, letter) {
+	if (key == 'Backspace') select_plaintext(selected_pos-1);
+	var pos = selected_pos;
+	place_plaintext_letter(pos, letter);
+	show_key_change();
+	if (key != 'Backspace' && key != 'Delete') select_plaintext(pos+1);
+}
+
+function type_letter(e) {
+	if ((!selected_cell && selected_pos == -1) || e.ctrlKey || e.altKey || e.metaKey || e.target != document.body) return;
+	if (e.key == 'Escape') {
+		clear_selection();
+		return;
+	}
+	if (selected_pos != -1 && (e.key == 'ArrowLeft' || e.key == 'ArrowRight')) {
+		e.preventDefault();
+		select_plaintext(selected_pos+(e.key == 'ArrowLeft' ? -1 : 1));
+		return;
+	}
+	var letter = ['Delete', 'Backspace', ' '].indexOf(e.key) != -1 ? '-' : e.key.toLowerCase();
+	if (letter == 'j' && key_size == 5) letter = 'i';
+	letter = read_zeroes(letter);
+	if (letter.length != 1 || (alphabet()+'-').indexOf(letter) == -1) return;
+	e.preventDefault();
+	if (selected_cell) place_key_letter(selected_cell.dataset.cell, letter);
+	else type_plaintext_letter(e.key, letter);
+}
+document.addEventListener('keydown', type_letter);
+
+function selectmouse(e) {
+	clear_selection();
+	if (e.target.dataset.cell) {
+		e.preventDefault();
+		select_key_cell(e.target);
+	}
+	else if (e.target.dataset.pos) {
+		e.preventDefault();
+		select_plaintext(Number(e.target.dataset.pos));
+	}
+	else if (e.target.dataset.line) {
+		e.preventDefault();
+		select_line(Number(e.target.dataset.line));
 	}
 }
+document.addEventListener('mousedown', selectmouse);
 
-function restore_keyblock(flag) { // if flag ==1 include yellow selection boxes
-	var s,i,c;
-	
-	s='';
-    // column numbers
-    s += '&nbsp;&nbsp;';
-    for (i=0;i<5;i++){
-        c = digits.charAt(i+1);
-		s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silved;"  >';
-		s=s+'&nbsp<span width="75" height = "75" style="color:black">';
-		s=s+c+'</span> </span>';
-    }
-    
-	//two columns of blank place holders
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s = s+'<span width="75" height="75" style="border: 2px solid silver;background: silver;"  >';
-	s=s+'&nbsp&nbsp<span width="75" height = "75" >';
-	s=s+'</span> </span>';
-	s=s+'<br>';
-	
-	for (i=0;i<5;i++) {
-        // row label
-        s += digits.charAt(i+1)+'&nbsp;';
-		cr = digits.charAt(i);
-		//row of key block cells
-		for (j=0;j<5;j++) {
-			cc=digits.charAt(j);
-			c = cr+cc;
-			v = bif_key[c];
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: white;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+c+'keymatrix" class="'+c+'keyblock" style="color:blue">';
-			s += v+'</span> </span>';
-		}
-        /*
-		if (flag) {// yellow row selection box
-			s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-			s=s+'&nbsp<span width="75" height = "75" id ="'+cr+'key_row" class="'+cr+'keyrow" style="color:yellow">';
-			s += '&nbsp</span> </span>';
-			rows_selected[cr]=0;
-		}
-        */
-		
-		s=s+'<br>';	
-	}	
-	if (flag) {//put in yellow column boxes
-        s += '&nbsp;&nbsp;'; // space where row number goes in regular box
-		// yellow selection boxes
-		for (i=0;i<5;i++) {
-					c = digits.charAt(i);
-				s = s+'<span width="75" height="75" style="border: 2px solid black;background: yellow;"  >';
-				s=s+'&nbsp<span width="75" height = "75" id ="'+c+'key_column" class="'+c+'keycolumn" style="color:yellow">';			
-				s += '&nbsp</span> </span>';
-				columns_selected[c] = 0;
-		}		
-	} // end if flag
-	s=s+'<br>';	
-	document.getElementById('keyblock').innerHTML=s;	
+// swapping a pair of rows or columns, with the matching columns or rows
 
-}
-	
-
-
-function set_original_buttons() {
-	str = '<INPUT onclick=start_over(); type=button value="start over" >';
-	str = str+'<INPUT onclick=reset(); type=button value="erase cipher" >';
-    str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    str += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<INPUT onclick=do_undo(); type=button value="undo" >';
-    str += '<INPUT onclick=do_redo(); id = "redo_button" type=button value="redo" disabled >';
-    str += '<br><br>';
-    str += '<INPUT onclick=save_to_disk(); type=button value="save work to disk" >';
-    str += '<INPUT onclick=get_from_disk(); type=button value="retrieve work from disk" >';
-    str += '<INPUT onclick=clear_disk(); type=button value="clear work from disk" >';
-    
-    str += '<br><br><br>';
-	str = str + '<INPUT onclick=setup_swap(); type=button value="swap columns in key" >';
-	document.getElementById('button_actions').innerHTML= str;	
+function set_swapping(axis) {
+	swapping = axis;
+	lines_selected = [];
+	document.getElementById('button_actions').style.display = axis ? 'none' : '';
+	document.getElementById('swap_actions').style.display = axis ? '' : 'none';
+	if (axis) document.getElementById('swap_help').innerHTML = 'Select a pair of '+axis+'s by clicking their yellow boxes.<br>'
+		+'Then click the swap button.<br>'
+		+'The matching '+(axis == 'row' ? 'columns' : 'rows')+' are swapped too, so the plaintext stays the same.';
+	restore_keyblock();
 }
 
-function restore_original() {
-	set_original_buttons();
-	restore_keyblock(0);
+function swap_box_html(line) {
+	return('<td class="swap_box" data-line="'+line+'">'+(lines_selected.indexOf(line) == -1 ? '' : 'X')+'</td>');
+}
+
+function select_line(line) {
+	var position = lines_selected.indexOf(line);
+	if (position == -1) lines_selected.push(line);
+	else lines_selected.splice(position, 1);
+	restore_keyblock();
+}
+
+function swap_cells(cell1, cell2) {
+	var letter = bif_key[cell1];
+	bif_key[cell1] = bif_key[cell2];
+	bif_key[cell2] = letter;
 }
 
 function do_swap() {
-	var i,ccnt,rcnt, col1,col2,row1,row2,s,n,p;
-	
-	ccnt = rcnt=0
-	for (i=0;i<5;i++) {
-		c = digits.charAt(i);
-		if (columns_selected[c]==1) {
-			if (ccnt==0) col1=c;
-			else if ( ccnt ==1 )col2=c;
-			ccnt += 1;
-		}
+	if (lines_selected.length != 2) {
+		alert(lines_selected.length > 2 ? 'Too many '+swapping+'s selected!' : 'Select a PAIR of '+swapping+'s!');
+		return;
 	}
-	if (ccnt>2) {
-			alert("Too many columns selected!")
-			return
+	var a = lines_selected[0], b = lines_selected[1], k;
+	update_undo();
+	for (k=0;k<key_size;k++) swap_cells(cell_name(k, a), cell_name(k, b));
+	// rows and columns are swapped together to keep the same plaintext
+	for (k=0;k<key_size;k++) swap_cells(cell_name(a, k), cell_name(b, k));
+	js.forEach(function(j) {
+		if (j.number == a+1) j.number = b+1;
+		else if (j.number == b+1) j.number = a+1;
+	});
+	set_swapping('');
+	redraw();
+}
+
+// crib search
+
+function read_crib() {
+	var text = read_zeroes(document.getElementById('crib_entry').value.toLowerCase());
+	if (key_size == 5) text = text.replace(/j/g, 'i');
+	text = text.replace(/-/g, '.');
+	return(text.split('').filter(function(letter) { return(letter == '.' || alphabet().indexOf(letter) != -1); }).join(''));
+}
+
+// the crib's letters that would be new typed letters, a period matching any letter
+function crib_typed(text, pos) {
+	return(text.split('').map(function(letter, k) { return({ pos: pos+k, letter: letter }); })
+		.filter(function(typed) { return(typed.letter != '.' && typed_at(typed.pos) == '-'); }));
+}
+
+function crib_fits(text, pos, decrypt) {
+	var clash = text.split('').some(function(letter, k) {
+		var typed = typed_at(pos+k), given = decrypt[pos+k].plaintext;
+		return(letter != '.' && ((typed != '-' && typed != letter) || (given != '-' && given != letter)));
+	});
+	return(!clash && consistent(typed_letters.concat(crib_typed(text, pos))));
+}
+
+// BION's crib drag test. All the equalities the typed letters give are taken together, as if every J
+// were merged, along with the rows and columns of the key table's letters. No row or column may then
+// hold more than n letters, no two letters may share a cell, and no group may be two different numbers.
+// Numbers are named in capitals so they cannot be taken for coordinates such as n1.
+function consistent(typed) {
+	var parent = {}, key = current_key(), number_of = {}, counts = {}, cells = {};
+	function root(item) {
+		while (parent[item] != item) item = parent[item];
+		return(item);
 	}
-	if (ccnt<2) {
-			alert("Select a PAIR of columns!")
-			return
-	}	
-	if ( ccnt ==2) { //swap columns col1 and col2
-        update_undo();
-		// swap columns in keysquare
-		for (i=0;i<5;i++) {
-			n = digits.charAt(i);
-			s = bif_key[n+col1];
-			bif_key[n+col1] = bif_key[n+col2];
-			bif_key[n+col2]=s;
-		}
-        // must also swap corresponding rows to keep same plaintext
-		for (i=0;i<5;i++) {
-			n = digits.charAt(i);
-			s = bif_key[col1+n];
-			bif_key[col1+n] = bif_key[col2+n];
-			bif_key[col2+n]=s;
-		}
-        
+	function join(a, b) {
+		parent[a] = parent[a] || a;
+		parent[b] = parent[b] || b;
+		parent[root(a)] = root(b);
+	}
+	typed.forEach(function(t) {
+		[0, 1].forEach(function(axis) {
+			var coordinates = typed_coordinates(t, axis);
+			join(coordinates[0], coordinates[1]);
+		});
+	});
+	Object.keys(key).forEach(function(cell) {
+		if (key[cell] == '-') return;
+		join(key[cell]+'0', 'N'+cell.charAt(0));
+		join(key[cell]+'1', 'N'+cell.charAt(1));
+	});
+	var two_numbers = Object.keys(parent).some(function(item) {
+		if (item.charAt(0) != 'N') return(false);
+		var group = root(item), other = number_of[group];
+		number_of[group] = item;
+		return(other && other != item);
+	});
+	if (two_numbers) return(false);
+	return(!alphabet().split('').some(function(letter) {
+		var row = parent[letter+'0'] ? root(letter+'0') : '', column = parent[letter+'1'] ? root(letter+'1') : '';
+		if (row && (counts[row+' 0'] = (counts[row+' 0'] || 0)+1) > key_size) return(true);
+		if (column && (counts[column+' 1'] = (counts[column+' 1'] || 0)+1) > key_size) return(true);
+		if (!row || !column) return(false);
+		if (cells[row+' '+column]) return(true);
+		cells[row+' '+column] = true;
+		return(false);
+	}));
+}
+
+function crib_positions(text, decrypt) {
+	var positions = [];
+	for (var pos=0;pos+text.length<=code_array.length;pos++)
+		if (crib_fits(text, pos, decrypt)) positions.push(pos);
+	return(positions);
+}
+
+function in_trial(pos) {
+	return(trial_shown && pos >= crib_trial.pos && pos < crib_trial.pos+crib_trial.text.length);
+}
+
+function trial_letter(pos) {
+	if (!in_trial(pos)) return('');
+	var letter = crib_trial.text.charAt(pos-crib_trial.pos);
+	return(letter == '.' ? '' : letter);
+}
+
+function find_crib() {
+	if (!solving_flag) {
+		alert('Enter the cipher and the period first.');
+		return;
+	}
+	var text = read_crib();
+	if (!text.replace(/\./g, '')) {
+		alert('Type a crib first. A period in it matches any letter.');
+		return;
+	}
+	if (text.length > code_array.length) {
+		alert('The crib is longer than the cipher.');
+		return;
+	}
+	crib_trial = { text: text, pos: -1 };
+	move_crib(1);
+}
+
+// steps round the whole cipher, so moving past either end wraps to the next position that fits
+function move_crib(step) {
+	if (!crib_trial) {
+		find_crib();
+		return;
+	}
+	var positions = crib_positions(crib_trial.text, get_decrypt());
+	if (positions.length) {
+		var later = positions.filter(function(pos) { return(step > 0 ? pos > crib_trial.pos : pos < crib_trial.pos); });
+		if (step > 0) crib_trial.pos = later.length ? later[0] : positions[0];
+		else crib_trial.pos = later.length ? later[later.length-1] : positions[positions.length-1];
 	}
 	xlate();
-	restore_original();
-    document.getElementById('redo_button').disabled = true;   
 }
 
-function setup_swap() {
-	str='Select a pair of columns by clicking their yellow boxes. <br>';
-	str += 'Then click the swap button. <br>';
-	str += '<br><input type="button" value="Swap" onclick=do_swap()>';		
-	str += '&nbsp&nbsp<input type="button" value="Cancel" onclick=restore_original()>';	
-	document.getElementById('button_actions').innerHTML= str;
-	restore_keyblock(1);	
+function show_crib_status(decrypt) {
+	var status = '';
+	trial_shown = false;
+	if (crib_trial) {
+		var positions = crib_positions(crib_trial.text, decrypt), name = '"'+shown(crib_trial.text.toUpperCase())+'"';
+		trial_shown = positions.indexOf(crib_trial.pos) != -1;
+		var places = positions.map(function(pos) { return(pos+1); }).join(', ');
+		if (!positions.length) status = name+' fits nowhere.';
+		else if (!trial_shown) status = name+' no longer fits there. It fits at '+places+'.';
+		else status = name+' at position '+(crib_trial.pos+1)+'. It fits at '+places+'.';
+	}
+	document.getElementById('crib_status').textContent = status;
 }
 
-function checkEnter(e){ //e is event object passed from function invocation by entering a new key_len
-	var characterCode //literal character code will be stored in this variable
-
-	//next 2 lines for debuging
-	//s = "you pressed a key";
-	//document.debug.output_area.value= s; 	
-
-	if(e && e.which){ //if which property of event object is supported (NN4)
-		e = e
-		characterCode = e.which //character code is contained in NN4's which property
+function accept_crib() {
+	if (!trial_shown) {
+		alert('Find a place where the crib fits first.');
+		return;
 	}
-	else{
-		e = event
-		characterCode = e.keyCode //character code is contained in IE's keyCode property
-	}
-	
-	if(characterCode == 13){ //reset key_len
-		period = parseInt(document.ciphertext.period_entry.value);		
-		//s = "you pressed enter for key_len"+key_len;
-		//document.debug.output_area.value= s;
-		setup_display();
-		return false
-	}
-	else{
-		return true
-	}
-
+	update_undo();
+	typed_letters = typed_letters.concat(crib_typed(crib_trial.text, crib_trial.pos));
+	crib_trial = null;
+	show_key_change();
 }
 
-function setup_display(){
-	var s;
-	
-	s = '<br>Period: '+period +'<span style="font-family:monospace;">';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    s += '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;';
-    s += '</span><input type="checkbox" id = "show_work" onclick="xlate()" checked > Show coordinates';
+function cancel_crib() {
+	crib_trial = null;
+	xlate();
+}
 
-	document.getElementById('key_lenblock').innerHTML=s;
-	document.getElementById('caption1').style.display="block";
-	document.getElementById('caption2').style.display="block";
-	document.getElementById('keyblock').style.display="block";
-	document.getElementById('letterblock').style.display="block";
-    document.getElementById('button_actions').style.display="block";
-    xlate();
-	
-}	
+// the J panel
 
-function save_to_disk(){
-	var i,j, str;
-	
-	if (typeof(localStorage) == 'undefined' ) {
-		alert('Your browser does not support HTML5 localStorage. Try Chrome.');
-	} 
-	else {
-		try {
-			localStorage.setItem("bifid.cipher", data); //saves to the database, “key”, “value”
-		} catch (e) {
-			if (e == QUOTA_EXCEEDED_ERR) {
-			alert('Quota exceeded!'); //data wasn’t successfully saved due to quota exceed so throw an error
-			}
-		}
+// SHMOO's J: the row letters on a dark arm running left to right, which turns up at the diagonal box
+// into a light arm for the column letters
+function j_html(j, index, equalities, work, placed) {
+	var arms = j_arms(j, equalities), s = '';
+	var diagonal = arms.diagonal.length == 1 ? arms.diagonal[0] : '';
+	var corner_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == diagonal);
+	var numbers = work.numbers[index], problems = work.problems.js[index];
+	var done = arm_coordinates(arms).every(function(coordinate) { return(placed[coordinate.charAt(0)]); });
+	var problem_tip = problems ? problems.join('. ')+'. ' : '';
+	var number_tip = problems ? problems.join('. ')
+		: numbers.length ? 'Numbered '+numbers[0]+': its row letters are in row '+numbers[0]+' and its column letters in column '+numbers[0]
+		: 'Not numbered yet. Drag the J onto a row or column label of the key table to number it.';
+	var corner_added = arms.diagonal.some(function(letter) { return(j.added.indexOf(letter+'0') != -1 || j.added.indexOf(letter+'1') != -1); });
+	for (var level=arms.columns.length-1;level>=0;level--)
+		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(j, index, arms.columns[level], 1, problem_tip)+'<td></td></tr>';
+	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(j, index, letter, 0, problem_tip)); }).join('')
+		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+(corner_added ? ' j_added' : '')+'" data-corner="1"'+(diagonal ? ' data-diagonal="'+diagonal+'"' : '')
+		+' data-tip="'+problem_tip+(diagonal ? 'Click to show where this letter came from, and again for the whole J.' : 'Click to show where this J came from.')+' Drag the J onto another J to merge them, or onto a key label to number it. Right-click to split it or to add a letter.">'
+		+shown(arms.diagonal.join('').toUpperCase())+'</td>'
+		+'<td class="j_number" data-corner="1" data-tip="'+number_tip+'">'+(numbers.join(',') || (problems ? '!' : ''))+'</td></tr>';
+	return('<div class="j'+(problems ? ' j_problem' : '')+(done ? ' j_done' : '')+'" draggable="true" data-j="'+index+'"'
+		+(problems ? ' data-tip="'+problems.join('. ')+'"' : '')+'>'
+		+pick_box_html(index)+'<table>'+s+'</table></div>');
+}
+
+function j_letter_html(j, index, letter, axis, problem_tip) {
+	var coordinate = letter+axis, added = j.added.indexOf(coordinate) != -1;
+	var letter_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == coordinate);
+	var tip = added ? 'Added by you, not given by the tip. Right-click to take it out.' : 'Click to show where this letter came from';
+	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+(added ? ' j_added' : '')+'" data-coordinate="'+coordinate+'"'
+		+' data-tip="'+problem_tip+tip+'">'+shown(letter.toUpperCase())+'</td>');
+}
+
+function pick_box_html(index) {
+	if (!picking) return('');
+	var position = picked.indexOf(index);
+	var label = position == -1 ? '' : picking == 'merge' ? position+1 : 'X';
+	return('<div class="pick_box" data-pick="'+index+'">'+label+'</div>');
+}
+
+function restore_jpanel() {
+	var equalities = tip_equalities(), work = work_out(), placed = cells_by_letter(current_key(work));
+	document.getElementById('jpanel').innerHTML = (solving_flag ? js : []).map(function(j, index) { return(j_html(j, index, equalities, work, placed)); }).join('')
+		|| 'Type a tip into the plaintext to make Js.';
+}
+
+// merging and splitting Js; letters the solver added belong to the whole J, so a split drops them
+
+function merge_js(source, target) {
+	var from = js[source], to = js[target], numbers = work_out().numbers;
+	var from_number = numbers[source].join(','), to_number = numbers[target].join(',');
+	if (checking() && from_number && to_number && from_number != to_number) {
+		alert('These Js have different numbers, '+from_number+' and '+to_number+', so they cannot be merged.');
+		return;
 	}
-    str = ''+period;
-    localStorage.setItem("bifid.period", str);    
-	str = '';
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		str +=bif_key[ digits.charAt(i)+digits.charAt(j) ];
+	update_undo();
+	to.equalities = to.equalities.concat(from.equalities);
+	from.added.forEach(function(coordinate) { add_once(to.added, coordinate); });
+	to.number = to.number || from.number;
+	js.splice(source, 1);
+	redraw();
+}
+
+function split_js(indexes) {
+	if (indexes.every(function(index) { return(js[index].equalities.length == 1); })) {
+		alert(indexes.length == 1 ? 'This J is a single equality, so it cannot be split.' : 'These Js are single equalities, so they cannot be split.');
+		return;
 	}
-	localStorage.setItem("bifid.key", str);
-    
+	update_undo();
+	js = [].concat.apply([], js.map(function(j, index) {
+		if (indexes.indexOf(index) == -1) return([j]);
+		return(j.equalities.map(function(name) { return({ equalities: [name], number: 0, added: [] }); }));
+	}));
+	redraw();
+}
+
+function set_picking(mode) {
+	picking = mode;
+	picked = [];
+	document.getElementById('button_actions').style.display = mode ? 'none' : '';
+	document.getElementById('merge_actions').style.display = mode == 'merge' ? '' : 'none';
+	document.getElementById('split_actions').style.display = mode == 'split' ? '' : 'none';
+	restore_jpanel();
+}
+
+// a merge takes exactly two Js, the one to merge first
+function pick_j(index) {
+	var position = picked.indexOf(index);
+	if (position != -1) picked.splice(position, 1);
+	else if (picking == 'split' || picked.length < 2) picked.push(index);
+	restore_jpanel();
+}
+
+function do_merge() {
+	if (picked.length != 2) {
+		alert('Click the yellow box of the J to merge, then the yellow box of the J to merge it into.');
+		return;
+	}
+	var source = picked[0], target = picked[1];
+	set_picking('');
+	merge_js(source, target);
+}
+
+function do_split() {
+	if (picked.length == 0) {
+		alert('Click the yellow box of each J to split.');
+		return;
+	}
+	var indexes = picked;
+	set_picking('');
+	split_js(indexes);
+}
+
+// a J numbered by being dragged onto the key loses that number when dragged back into the panel
+function number_j(index, number) {
+	if (js[index].number == number) return;
+	update_undo();
+	js[index].number = number;
+	redraw();
+}
+
+function drop_target(e) {
+	var element = element_of(e), j = element.closest('.j');
+	if (j) return(Number(j.dataset.j) != drag_source ? j : null);
+	if (element.closest('[data-label]')) return(element.closest('[data-label]'));
+	if (element.closest('#jpanel') && js[drag_source].number) return(document.getElementById('jpanel'));
+	return(null);
+}
+
+function show_drop_target(element) {
+	if (drop_element) drop_element.classList.remove('drop_target');
+	drop_element = element;
+	if (element) element.classList.add('drop_target');
+}
+
+document.addEventListener('dragstart', function(e) {
+	var j = element_of(e).closest('.j');
+	if (!j) return;
+	drag_source = Number(j.dataset.j);
+	e.dataTransfer.effectAllowed = 'move';
+	e.dataTransfer.setData('text/plain', '');
+	hide_tooltip();
+});
+document.addEventListener('dragover', function(e) {
+	if (drag_source == -1) return;
+	var target = drop_target(e);
+	show_drop_target(target);
+	if (target) e.preventDefault();
+});
+document.addEventListener('drop', function(e) {
+	var target = drop_target(e);
+	e.preventDefault();
+	show_drop_target(null);
+	if (!target) return;
+	if (target.dataset.j) merge_js(drag_source, Number(target.dataset.j));
+	else number_j(drag_source, target.dataset.label ? Number(target.dataset.label) : 0);
+});
+document.addEventListener('dragend', function() {
+	show_drop_target(null);
+	drag_source = -1;
+});
+
+function j_menu_button(label, action, tip) {
+	return('<INPUT type=button value="'+label+'" onclick="document.getElementById(\'j_menu\').style.display=\'none\'; '+action+'" data-tip="'+tip+'" >');
+}
+
+function show_j_menu(e) {
+	var j = element_of(e).closest('.j');
+	if (!j) return;
+	e.preventDefault();
+	menu_j = Number(j.dataset.j);
+	var menu = document.getElementById('j_menu');
+	menu.innerHTML = j_menu_button('Split', 'split_js([menu_j])', 'Split this J back into the two-letter Js it was made of')
+		+j_menu_button('Add a row letter', 'add_to_j(0)', 'Add a letter you have deduced is in this J\'s row')
+		+j_menu_button('Add a column letter', 'add_to_j(1)', 'Add a letter you have deduced is in this J\'s column')
+		+js[menu_j].added.map(function(coordinate) {
+			var letter = shown(coordinate.charAt(0).toUpperCase()), arm = coordinate.charAt(1) == '0' ? 'row' : 'column';
+			return(j_menu_button('Take out '+letter+' from the '+arm+' arm', 'take_from_j(\''+coordinate+'\')', 'Take out the '+letter+' you added'));
+		}).join('');
+	menu.style.left = e.pageX+'px';
+	menu.style.top = e.pageY+'px';
+	menu.style.display = 'block';
+}
+document.addEventListener('contextmenu', show_j_menu);
+
+function hide_j_menu(e) {
+	if (!element_of(e).closest('#j_menu')) document.getElementById('j_menu').style.display = 'none';
+}
+document.addEventListener('mousedown', hide_j_menu);
+
+// a letter whose coordinate is already in a J is tied to that J by the tip, so the two Js are merged instead
+function add_to_j(axis) {
+	var arm = axis == 0 ? 'row' : 'column';
+	var answer = prompt('Letter to add to this J\'s '+arm+' arm:');
+	if (answer === null) return;
+	var letter = read_zeroes(answer.trim().toLowerCase());
+	if (key_size == 5 && letter == 'j') letter = 'i';
+	if (letter.length != 1 || alphabet().indexOf(letter) == -1) {
+		alert('Type a single letter'+(key_size == 6 ? ' or digit.' : '.'));
+		return;
+	}
+	var coordinate = letter+axis, equalities = tip_equalities(), name = shown(letter.toUpperCase());
+	var holder = js.findIndex(function(j) { return(arm_coordinates(j_arms(j, equalities)).indexOf(coordinate) != -1); });
+	if (holder == menu_j) {
+		alert(name+' is already in this J\'s '+arm+'.');
+		return;
+	}
+	if (holder != -1) {
+		alert(name+'\'s '+arm+' is already in the J '+j_name(j_arms(js[holder], equalities))+'. Merge the two Js instead.');
+		return;
+	}
+	update_undo();
+	js[menu_j].added.push(coordinate);
+	redraw();
+}
+
+function take_from_j(coordinate) {
+	update_undo();
+	js[menu_j].added.splice(js[menu_j].added.indexOf(coordinate), 1);
+	redraw();
+}
+
+// starting again
+
+function start_over() {
+	update_undo();
+	clear_work();
+	show_key_change();
+}
+
+function erase_cipher() {
+	if (!confirm('Erase the current cipher?')) return;
+	reset_key();
+	restore_keyblock();
+	restore_jpanel();
+	period = 0;
+	show_period();
+	input_ok('');
+}
+
+// saving
+
+function save_to_disk() {
+	if (!solving_flag) {
+		alert('No cipher to save. Enter a cipher and its period first.');
+		return;
+	}
+	try {
+		localStorage.setItem("bifid.cipher", data);
+		localStorage.setItem("bifid.period", period);
+		localStorage.setItem("bifid.size", key_size);
+		localStorage.setItem("bifid.key", key_string());
+		localStorage.setItem("bifid.typed", JSON.stringify(typed_letters));
+		localStorage.setItem("bifid.js", JSON.stringify(js));
+	} catch (e) {
+		alert('Work not saved: '+e.message);
+		return;
+	}
 	alert("Work saved on disk");
-
 }
 
-function get_from_disk(){
-	var s,i,j,k;
-    var temp;
+function is_symbol(str) {
+	return(typeof str == 'string' && str.length == 1 && alphabet().indexOf(str) != -1);
+}
 
-	temp = localStorage.getItem("bifid.cipher");
-	if (temp == undefined){
+// the typed letters written in str, or null when it is damaged
+function parse_typed_letters(str, cipher_length) {
+	try {
+		var typed = JSON.parse(str);
+		var valid = typed.every(function(t) {
+			return(Number.isInteger(t.pos) && t.pos >= 0 && t.pos < cipher_length && is_symbol(t.letter));
+		});
+		return(valid ? typed : null);
+	} catch (e) {
+		return(null);
+	}
+}
+
+// the Js written in str, or null when they are damaged
+function parse_js(str) {
+	try {
+		var saved = JSON.parse(str);
+		var valid = Array.isArray(saved) && saved.every(function(j) {
+			return(Array.isArray(j.equalities) && j.equalities.every(function(name) { return(/^.[01]=.[01]$/.test(name) && is_symbol(name.charAt(0)) && is_symbol(name.charAt(3))); })
+				&& Number.isInteger(j.number) && j.number >= 0 && j.number <= key_size
+				&& (j.added === undefined || Array.isArray(j.added) && j.added.every(function(coordinate) { return(/^.[01]$/.test(coordinate) && is_symbol(coordinate.charAt(0))); })));
+		});
+		// saved before letters could be added to Js
+		if (valid) saved.forEach(function(j) { j.added = j.added || []; });
+		return(valid ? saved : null);
+	} catch (e) {
+		return(null);
+	}
+}
+
+function get_from_disk() {
+	var cipher, saved_period, saved_size, key, typed, saved_js;
+	try {
+		cipher = localStorage.getItem("bifid.cipher");
+		saved_period = localStorage.getItem("bifid.period");
+		saved_size = localStorage.getItem("bifid.size");
+		key = localStorage.getItem("bifid.key");
+		typed = localStorage.getItem("bifid.typed");
+		saved_js = localStorage.getItem("bifid.js");
+	} catch (e) {
+		alert('Work not retrieved: '+e.message);
+		return;
+	}
+	// older versions could save the literal string "undefined" before any cipher was entered
+	if (cipher == null || cipher == 'undefined') {
 		alert("No cipher stored");
-		return
+		return;
 	}
-    data = temp;
-    period = parseInt(localStorage.getItem("bifid.period") );  
-    if ( document.getElementById('cipher_place') ){    
-        document.ciphertext.cipher_place.value = data;
-        solving_flag = 0;
-        setup_display();
-    }
-    reset_key();
-	s = localStorage.getItem("bifid.key");
-	k=0;
-	for (i=0;i<asize;i++) for (j=0;j<asize;j++) {
-		bif_key[ digits.charAt(i)+digits.charAt(j) ]= s.charAt(k);
-		k++;
+	// work saved before 6x6 keys has no size
+	if (saved_size != '5' && saved_size != '6') saved_size = /\d/.test(cipher) ? '6' : '5';
+	set_key_size(Number(saved_size));
+	reset_key();
+	if (is_key_string(key)) load_key_string(key);
+	else alert('The saved key table is missing or damaged. The cipher was loaded with a blank key table.');
+	// work saved before plaintext could be typed has none
+	if (typed != null) {
+		typed = parse_typed_letters(typed, cipher_letters(cipher).length);
+		if (typed) typed_letters = typed;
+		else alert('The saved typed plaintext is damaged. The cipher was loaded without it.');
 	}
-	restore_keyblock(0);
-	xlate();
+	// work saved before Js existed has none, and its tip makes them afresh
+	if (saved_js != null) {
+		saved_js = parse_js(saved_js);
+		if (saved_js) js = saved_js;
+		else alert('The saved Js are damaged. The cipher was loaded with the Js its tip makes, unmerged.');
+	}
+	period = parse_period(saved_period);
+	show_period();
+	input_ok(cipher);
+	restore_keyblock();
+	restore_jpanel();
+	if (period) start_solving();
+	else alert('The saved period is missing or damaged. Enter the period to go on.');
 }
 
-function clear_disk(){
-	localStorage.removeItem("bifid.cipher");
-    localStorage.removeItem("bifid.period");
-	localStorage.removeItem("bifid.key");	
+// failing to remember these choices is harmless, so storage errors are ignored; Clear work from disk leaves them alone
+function checks_wanted() {
+	try { return(localStorage.getItem('bifid.checks') != 'off'); }
+	catch (e) { return(true); }
+}
+
+function instructions_wanted() {
+	try { return(localStorage.getItem('bifid.instructions') != 'hidden'); }
+	catch (e) { return(true); }
+}
+
+function show_instructions(shown) {
+	document.getElementById('instructions').style.display = shown ? '' : 'none';
+	document.getElementById('instructions_button').value = shown ? 'Hide instructions' : 'Show instructions';
+}
+
+function toggle_instructions() {
+	var shown = document.getElementById('instructions').style.display == 'none';
+	show_instructions(shown);
+	try { localStorage.setItem('bifid.instructions', shown ? 'shown' : 'hidden'); }
+	catch (e) {}
+}
+
+function clear_disk() {
+	try {
+		localStorage.removeItem("bifid.cipher");
+		localStorage.removeItem("bifid.period");
+		localStorage.removeItem("bifid.size");
+		localStorage.removeItem("bifid.key");
+		localStorage.removeItem("bifid.typed");
+		localStorage.removeItem("bifid.js");
+	} catch (e) {
+		alert('Work not cleared: '+e.message);
+		return;
+	}
 	alert("work cleared from disk");
 }
+
+// tooltips
+
+var tooltip_timer;
+
+// a delay keeps tooltips from flashing up as the cursor passes over the buttons
+function schedule_tooltip(e) {
+	var element = e.target;
+	// the empty cells and margins of a J with a contradiction still show why
+	if (!element.getAttribute('data-tip') && element.closest('.j_problem')) element = element.closest('.j_problem');
+	var tip = element.getAttribute('data-tip');
+	hide_tooltip();
+	if (!tip) return;
+	tooltip_timer = setTimeout(function() {
+		var tooltip = document.getElementById('tooltip');
+		var box = element.getBoundingClientRect();
+		tooltip.textContent = tip;
+		tooltip.style.left = (box.left + window.scrollX) + 'px';
+		tooltip.style.top = (box.bottom + window.scrollY + 6) + 'px';
+		tooltip.style.visibility = 'visible';
+	}, 800);
+}
+
+function hide_tooltip() {
+	clearTimeout(tooltip_timer);
+	document.getElementById('tooltip').style.visibility = 'hidden';
+}
+document.addEventListener('mouseover', schedule_tooltip);
+document.addEventListener('mousedown', hide_tooltip);
 
 </script>
 </HEAD>
 <BODY bgcolor="Silver">
+<INPUT type=button value="About" style="position:absolute; top:8px; right:8px;" onclick="document.getElementById('about_box').style.display='block';" data-tip="Show the name and version of this worksheet" >
+<div id="about_box" style="display:none; position:absolute; top:40px; right:8px; padding:12px 16px; background:white; border:2px solid black; font-family:sans-serif; font-size:14px; z-index:5;">
+<b>BION's gadgets: Bifid Worksheet</b><br><br>
+Version 1.0 (BION, December 2020)<br>
+Version 2.0 (THE BRUIN, December 2026)
+<ul style="margin:4px 0 16px 0; padding-left:36px;">
+<li>Keyboard entry of plaintext and key letters</li>
+<li>SHMOO's Js built from a typed tip</li>
+<li>Tracing, merging and splitting Js</li>
+<li>Deduced letters can be added to a J's row or column arm</li>
+<li>Numbering Js on the key table, with row and column labels</li>
+<li>Forced placement and contradiction checks, which can be turned off</li>
+<li>Period can be changed while solving</li>
+<li>J in the ciphertext read as I</li>
+<li>6x6 keys with letters and digits</li>
+<li>Zero shown as &Oslash;, as in The Cryptogram</li>
+<li>Rows can be swapped as well as columns</li>
+<li>Crib search, after BION's Bifid crib drag, with Accept crib</li>
+<li>Periods in a crib for unknown letters, as in ITS....WHENITS</li>
+<li>Start over can be undone</li>
+<li>Auto-sizing cipher box and resizable worksheet area</li>
+<li>Shorter instructions that can be hidden</li>
+<li>Position and button tooltips</li>
+<li>More reliable save and retrieve</li>
+<li>Copying gives the ciphertext with the plaintext under it, line by line, and the key table</li>
+</ul>
+<center><INPUT type=button value="Close" onclick="document.getElementById('about_box').style.display='none';" ></center>
+</div>
 <center><span style="font-weight:bold;">Bifid Worksheet</span></center><br>
-<Form name=ciphertext>
 <!-- mark space for cipher and plaintext -->
-<div id="outputblock"
-style="overflow:auto; font-family:monospace; font-size: 15px; height:200px; margin-right:100px; padding: 10px; background:white;">
-Ciphertext: (Type or paste cipher into this box, then enter period)<BR>
-<TEXTAREA id=cipher_place style="font-family:monospace" name=output_area rows=9 cols=90></TEXTAREA><BR>
+<div id="outputblock"></div>
+<div style="margin:12px 0;">
+<label><b>Period:</b> <INPUT type=text id=period_entry size=3 autocomplete="off" onkeydown="period_key(event)" onchange="change_period()" data-tip="Type the period and press Enter; it can be changed at any time" ></label>
+<INPUT type=button id=start_button value="Start solving" onclick="start_solving()" data-tip="Split the ciphertext into period groups and start solving" >
+<label style="margin-left:40px;"><INPUT type=checkbox id=show_work autocomplete="off" onclick="xlate()" checked > Show coordinates</label>
+<label style="margin-left:40px;" data-tip="Untick to stop the worksheet marking contradictions and refusing merges of Js with different numbers"><INPUT type=checkbox id=perform_checks autocomplete="off" onclick="show_checks()" checked > Check for contradictions</label>
+<label style="margin-left:40px;" data-tip="A 6x6 key holds the 26 letters and the digits 0 to 9. It is chosen by itself when the ciphertext has a digit, and can be changed only before solving starts."><INPUT type=checkbox id=six_by_six autocomplete="off" > 6x6 key (letters and digits)</label>
+</div>
+<div id="instructions_area">
+<INPUT type=button id=instructions_button onclick="toggle_instructions()" data-tip="The worksheet remembers whether you keep the instructions open" >
+<ul id="instructions" style="margin:6px 0 16px 0;">
+<li>Click a plaintext letter or a key table cell and type a letter. Delete, Backspace, hyphen or Space clear it, Escape cancels, and the arrows move along the plaintext.</li>
+<li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
+<li>To try a crib, type it in the Crib box and press Enter. It must fit the typed plaintext and the key table. Where it is placed, the whole crib is shown in <span class="trial">orange</span>, letters already typed included, and the arrows move it. A period stands for an unknown letter: ITS....WHENITS is ITS, any four letters, then WHENITS. Accept crib types it in.</li>
+<li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
+<li>Drag a J onto another J to merge them. Right-click a J to split it, or to add a letter you have deduced to its row or column arm; added letters are <i><u>underlined in italics</u></i>. The buttons below merge and split too.</li>
+<li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
+<li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js, and so are the coordinates above the plaintext. Red marks a contradiction: point at it to see why. Untick Check for contradictions to work without the checks.</li>
+<li>Copy ct/pt/key to clipboard, or selecting in the box and copying, gives the ciphertext with the plaintext under it, a line of groups at a time, followed by the key table. The coordinates are copied too while Show coordinates is ticked.</li>
+</ul>
+</div>
+<div id="worksheet">
+<div>Key Table:<div id="keyblock"></div></div>
+<div>Js:<div id="jpanel"></div></div>
 </div>
 
-<!-- place to enter key_len -->
-<span id="key_lenblock">
-<br>
-<span style="font-weight:bold;">Enter period=></span>
-<input type = text name=period_entry  size = 3 onKeyPress="checkEnter(event)">
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-<input type="button" value="retrieve work from disk" onclick="get_from_disk()">
+<div style="margin:20px 0 0 10px;">
+<div id="button_actions">
+<div class="button_row">
+<INPUT onclick="start_over()" type=button value="Start over" data-tip="Empty the key table, the typed plaintext and the Js, keeping the ciphertext and period" >
+<INPUT onclick="erase_cipher()" type=button value="Erase cipher" data-tip="Erase the ciphertext and all work on it" >
+<INPUT onclick="do_undo()" id=undo_button type=button value="Undo" autocomplete="off" style="margin-left:40px;" data-tip="Undo the last change" >
+<INPUT onclick="do_redo()" id=redo_button type=button value="Redo" autocomplete="off" data-tip="Redo the last undone change" >
+</div>
+<div class="button_row">
+<label>Crib: <INPUT type=text id=crib_entry size=24 autocomplete="off" spellcheck="false" onkeydown="if (event.key == 'Enter') find_crib()" data-tip="A probable word, with a period for each unknown letter, as in its....whenits. Press Enter or Find crib to place it." ></label>
+<INPUT onclick="find_crib()" type=button value="Find crib" data-tip="Place the crib at the first position that fits the typed plaintext and the key table" >
+<INPUT onclick="move_crib(-1)" type=button value="<- Crib left" data-tip="Move the crib to the previous position that fits" >
+<INPUT onclick="move_crib(1)" type=button value="Crib right ->" data-tip="Move the crib to the next position that fits" >
+<INPUT onclick="accept_crib()" type=button value="Accept crib" style="margin-left:40px;" data-tip="Type the crib into the plaintext here; later cribs must fit around it" >
+<INPUT onclick="cancel_crib()" type=button value="Cancel crib" data-tip="Take the crib off without typing it in" >
+</div>
+<div id="crib_status" class="button_row"></div>
+<div class="button_row">
+<INPUT onclick="save_to_disk()" type=button value="Save work to disk" data-tip="Save the cipher, period, key table, typed plaintext and Js in this browser" >
+<INPUT onclick="get_from_disk()" type=button value="Retrieve work from disk" data-tip="Load the work saved in this browser" >
+<INPUT onclick="clear_disk()" type=button value="Clear work from disk" data-tip="Delete the work saved in this browser" >
+<INPUT onclick="copy_cipher()" type=button value="Copy ct/pt/key to clipboard" style="margin-left:40px;" data-tip="Copy the ciphertext with the plaintext under it, a line of period groups at a time, as the box shows them, and then the key table" >
+</div>
+<div class="button_row">
+<INPUT onclick="set_swapping('row')" type=button value="Swap rows in key" data-tip="Choose two rows of the key table and swap them, along with the matching columns" >
+<INPUT onclick="set_swapping('column')" type=button value="Swap columns in key" data-tip="Choose two columns of the key table and swap them, along with the matching rows" >
+<INPUT onclick="set_picking('merge')" type=button value="Merge Js: 1 into 2" style="margin-left:40px;" data-tip="Choose a J, then the J to merge it into" >
+<INPUT onclick="set_picking('split')" type=button value="Split Js" data-tip="Choose Js to split back into the two-letter Js they were made of" >
+</div>
+</div>
+<div id="merge_actions" style="display:none;">
+Click the yellow box of the J to merge, then the yellow box of the J to merge it into.<br>
+Click a numbered box again to clear it.<br><br>
+<INPUT onclick="do_merge()" type=button value="Merge" data-tip="Merge J 1 into J 2" >
+<INPUT onclick="set_picking('')" type=button value="Cancel" data-tip="Go back without merging" >
+</div>
+<div id="split_actions" style="display:none;">
+Click the yellow box of each J to split.<br>
+Each splits back into the two-letter Js it was made of.<br><br>
+<INPUT onclick="do_split()" type=button value="Perform Split" data-tip="Split the chosen Js" >
+<INPUT onclick="set_picking('')" type=button value="Cancel" data-tip="Go back without splitting" >
+</div>
+<div id="swap_actions" style="display:none;">
+<span id="swap_help"></span><br><br>
+<INPUT onclick="do_swap()" type=button value="Swap" data-tip="Swap the selected pair, along with the matching rows or columns" >
+<INPUT onclick="set_swapping('')" type=button value="Cancel" data-tip="Go back without swapping" >
+</div>
+</div>
 
-</span>
-</form>
-<div id="caption1" style="display:none;">
-Click on one of the blue symbols below , then click on a cell inside the key table.<BR>
-</div>
-<!-- mark off space for letter block -->
-<div id="letterblock" class="letter_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; border: 3px ridge black; 
-	margin-right:20px; padding:10px; display:none;">
-</div>
-<BR>
-<div id="caption2" style="display:none;">
-Key Table:<br>
-</div>
-<!-- mark off space for key block -->
-<div id="keyblock" class="key_block"
-style="font-family:monospace; font-size: 15px; cursor: crosshair; float:left;
-	  padding:10px; display:none;">
-</div>
-
-
-<!-- mark off space for buttons -->
-<div id="button_actions"
-style="float:left; margin-left:50px; margin-top:30px; display:none;">
-</div>
-
+<div id="j_menu"></div>
+<div id="tooltip" style="visibility:hidden; position:absolute; max-width:320px; padding:4px 8px; background:#ffffe1; border:1px solid gray; font-family:sans-serif; font-size:13px; pointer-events:none; z-index:10;"></div>
 <script type="text/javascript">
-screen_check();
+show_instructions(instructions_wanted());
+document.getElementById('perform_checks').checked = checks_wanted();
 reset_key();
-letterblock_setup();
-keyblock_setup();
-set_original_buttons();
+restore_keyblock();
+restore_jpanel();
+input_ok('');
 </script>
-
-
-
-<!--
-<br><br><br><br>
-<br><br><br><br>
-<Form name=debug>
-output: <BR><TEXTAREA id=output_place styLe="font-family:monospace" name=output_area rows=2 cols=90></TEXTAREA><BR>
-</Form>
--->
-
 </BODY>
 </HTML>
