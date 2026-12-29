@@ -601,7 +601,6 @@ function plaintext_html(pos, plaintext, mark) {
 	if (letter == '-' && trial) {
 		color = '';
 		letter = trial;
-		names.push('trial');
 		tip += ': crib being tried, not accepted yet';
 	}
 	else if (letter == '-') letter = plaintext;
@@ -618,6 +617,10 @@ function plaintext_html(pos, plaintext, mark) {
 	else {
 		names.push('tip');
 		tip += ': typed, and given by the key table';
+	}
+	if (in_trial(pos)) {
+		names.push('trial');
+		if (!trial) tip += ', inside the crib being tried';
 	}
 	if (mark) names.push(mark);
 	if (pos == selected_pos) names.push('selected');
@@ -909,8 +912,12 @@ function crib_positions(text, decrypt) {
 	return(positions);
 }
 
+function in_trial(pos) {
+	return(trial_shown && pos >= crib_trial.pos && pos < crib_trial.pos+crib_trial.text.length);
+}
+
 function trial_letter(pos) {
-	if (!trial_shown || pos < crib_trial.pos || pos >= crib_trial.pos+crib_trial.text.length) return('');
+	if (!in_trial(pos)) return('');
 	var letter = crib_trial.text.charAt(pos-crib_trial.pos);
 	return(letter == '.' ? '' : letter);
 }
@@ -1387,7 +1394,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <ul id="instructions" style="margin:6px 0 16px 0;">
 <li>Click a plaintext letter or a key table cell and type a letter. Delete, Backspace, hyphen or Space clear it, Escape cancels, and the arrows move along the plaintext.</li>
 <li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
-<li>To try a crib, type it in the Crib box and press Enter. It is shown in <span class="trial">orange</span> where it fits the typed plaintext and the key table, and the arrows move it. A period stands for an unknown letter: ITS....WHENITS is ITS, any four letters, then WHENITS. Accept crib types it in.</li>
+<li>To try a crib, type it in the Crib box and press Enter. It must fit the typed plaintext and the key table. Where it is placed, the whole crib is shown in <span class="trial">orange</span>, letters already typed included, and the arrows move it. A period stands for an unknown letter: ITS....WHENITS is ITS, any four letters, then WHENITS. Accept crib types it in.</li>
 <li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
 <li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
