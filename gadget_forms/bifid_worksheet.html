@@ -70,7 +70,7 @@ var swapping = ''; // 'row' or 'column' while choosing a pair to swap
 var lines_selected = [];
 
 var js = []; // SHMOO's Js in panel order, each the names of the tip's equalities the solver grouped, and its number
-var traced = null; // the J, or one coordinate of it, whose sources are highlighted, as {j, coordinate}
+var traced = null; // the J whose sources are highlighted, as {j, coordinate}: '' for the whole J, or a coordinate, or a bare letter for the diagonal box
 var picking = ''; // 'merge' or 'split' while the solver picks Js by their yellow boxes
 var picked = [];
 var drag_source = -1;
@@ -503,12 +503,16 @@ function place_plaintext_letter(pos, letter) {
 
 // tracing
 
-// the tip positions, with their axes, behind the traced J or the traced coordinate in it
+function is_traced(coordinate) {
+	return(!traced.coordinate || coordinate == traced.coordinate || coordinate.charAt(0) == traced.coordinate);
+}
+
+// the tip positions, with their axes, behind the traced J or the traced letter in it
 function traced_sources(equalities) {
 	if (!traced) return([]);
 	return([].concat.apply([], js[traced.j].equalities.map(function(name) {
 		var equality = equalities[name];
-		return(!traced.coordinate || equality.coordinates.indexOf(traced.coordinate) != -1 ? equality.sources : []);
+		return(equality.coordinates.some(is_traced) ? equality.sources : []);
 	})));
 }
 
@@ -534,7 +538,12 @@ function trace(e) {
 		return;
 	}
 	if (j && element.dataset.coordinate) next = { j: Number(j.dataset.j), coordinate: element.dataset.coordinate };
-	else if (j && element.dataset.corner) next = { j: Number(j.dataset.j), coordinate: '' };
+	else if (j && element.dataset.corner) {
+		var index = Number(j.dataset.j), letter = element.dataset.diagonal || '';
+		// a diagonal letter is traced first, and the whole J on a second click
+		if (traced && traced.j == index && traced.coordinate == letter) letter = '';
+		next = { j: index, coordinate: letter };
+	}
 	if (!next && !traced) return;
 	traced = next;
 	restore_jpanel();
@@ -793,7 +802,8 @@ function do_swap() {
 // into a light arm for the column letters
 function j_html(j, index, equalities, work, placed) {
 	var arms = j_arms(j, equalities), s = '';
-	var corner_traced = traced && traced.j == index && !traced.coordinate;
+	var diagonal = arms.diagonal.length == 1 ? arms.diagonal[0] : '';
+	var corner_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == diagonal);
 	var numbers = work.numbers[index], problems = work.problems.js[index];
 	var done = arm_coordinates(arms).every(function(coordinate) { return(placed[coordinate.charAt(0)]); });
 	var number_tip = problems ? problems.join('. ')
@@ -802,8 +812,8 @@ function j_html(j, index, equalities, work, placed) {
 	for (var level=arms.columns.length-1;level>=0;level--)
 		s += '<tr>'+'<td></td>'.repeat(arms.rows.length)+j_letter_html(index, arms.columns[level], 1)+'<td></td></tr>';
 	s += '<tr>'+arms.rows.map(function(letter) { return(j_letter_html(index, letter, 0)); }).join('')
-		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+'" data-corner="1"'
-		+' data-tip="Click to show where this J came from. Drag the J onto another J to merge them, or onto a key label to number it; right-click here to split it.">'
+		+'<td class="j_corner'+(corner_traced ? ' traced' : '')+'" data-corner="1"'+(diagonal ? ' data-diagonal="'+diagonal+'"' : '')
+		+' data-tip="'+(diagonal ? 'Click to show where this letter came from, and again for the whole J.' : 'Click to show where this J came from.')+' Drag the J onto another J to merge them, or onto a key label to number it; right-click here to split it.">'
 		+shown(arms.diagonal.join('').toUpperCase())+'</td>'
 		+'<td class="j_number" data-corner="1" data-tip="'+number_tip+'">'+(numbers.join(',') || (problems ? '!' : ''))+'</td></tr>';
 	return('<div class="j'+(problems ? ' j_problem' : '')+(done ? ' j_done' : '')+'" draggable="true" data-j="'+index+'">'
@@ -812,7 +822,7 @@ function j_html(j, index, equalities, work, placed) {
 
 function j_letter_html(index, letter, axis) {
 	var coordinate = letter+axis;
-	var letter_traced = traced && traced.j == index && traced.coordinate == coordinate;
+	var letter_traced = traced && traced.j == index && (!traced.coordinate || traced.coordinate == coordinate);
 	return('<td class="'+(axis == 0 ? 'j_row' : 'j_column')+(letter_traced ? ' traced' : '')+'" data-coordinate="'+coordinate+'"'
 		+' data-tip="Click to show where this letter came from">'+shown(letter.toUpperCase())+'</td>');
 }
@@ -1183,7 +1193,7 @@ Version 2.0 (THE BRUIN, December 2026)
 <ul id="instructions" style="margin:6px 0 16px 0;">
 <li>Click a plaintext letter or a key table cell and type a letter. Delete, Backspace, hyphen or Space clear it, Escape cancels, and the arrows move along the plaintext.</li>
 <li>The letters you type in the plaintext are your tip, and make the Js. <span class="typed">Green</span>: not given by the key yet. <span class="tip">Underlined</span>: given by it. <span class="conflicting">Struck out</span>: contradicts it.</li>
-<li>Click a J's letter or corner box to see where it came from.</li>
+<li>Click a J's letter to see where it came from, or its corner box for the whole J. A letter in the corner box is shown first; click again for the whole J.</li>
 <li>Drag a J onto another J to merge them. Right-click its corner box to split it. The buttons below do the same.</li>
 <li>Drag a J onto a row or column label of the key to number it, and back into the Js to unnumber it. Placing one of its letters numbers it too.</li>
 <li><span style="color:#a000a0;">Purple</span> key letters are filled in from the numbered Js. Red marks a contradiction: point at it to see why.</li>
