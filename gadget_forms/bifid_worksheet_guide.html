@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.10" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Bifid Worksheet Guide</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <link rel="stylesheet" href="bifid_worksheet_guide.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">Bifid Worksheet Guide</h1>
+<p class="subtitle"><strong><a href="bifid_worksheet.html">Open the
+Bifid Worksheet</a></strong></p>
+</header>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#how-bifid-makes-equalities"
+id="toc-how-bifid-makes-equalities">How Bifid makes equalities</a></li>
+<li><a href="#entering-the-ciphertext"
+id="toc-entering-the-ciphertext">Entering the ciphertext</a>
+<ul>
+<li><a href="#changing-the-period" id="toc-changing-the-period">Changing
+the period</a></li>
+</ul></li>
+<li><a href="#the-ciphertext-and-plaintext"
+id="toc-the-ciphertext-and-plaintext">The ciphertext and plaintext</a>
+<ul>
+<li><a href="#plaintext-colors" id="toc-plaintext-colors">Plaintext
+colors</a></li>
+<li><a href="#typing-plaintext" id="toc-typing-plaintext">Typing
+plaintext</a></li>
+</ul></li>
+<li><a href="#the-js" id="toc-the-js">The Js</a>
+<ul>
+<li><a href="#tracing-a-j" id="toc-tracing-a-j">Tracing a J</a></li>
+<li><a href="#merging-js" id="toc-merging-js">Merging Js</a></li>
+<li><a href="#splitting-js" id="toc-splitting-js">Splitting Js</a></li>
+<li><a href="#adding-a-deduced-letter"
+id="toc-adding-a-deduced-letter">Adding a deduced letter</a></li>
+<li><a href="#numbering-js" id="toc-numbering-js">Numbering Js</a></li>
+</ul></li>
+<li><a href="#the-key-table" id="toc-the-key-table">The Key Table</a>
+<ul>
+<li><a href="#placing-letters" id="toc-placing-letters">Placing
+letters</a></li>
+<li><a href="#forced-placement" id="toc-forced-placement">Forced
+placement</a></li>
+<li><a href="#swapping-rows-and-columns"
+id="toc-swapping-rows-and-columns">Swapping rows and columns</a></li>
+</ul></li>
+<li><a href="#contradictions"
+id="toc-contradictions">Contradictions</a></li>
+<li><a href="#crib-search" id="toc-crib-search">Crib search</a></li>
+<li><a href="#buttons" id="toc-buttons">Buttons</a>
+<ul>
+<li><a href="#start-over" id="toc-start-over">Start over</a></li>
+<li><a href="#erase-cipher" id="toc-erase-cipher">Erase cipher</a></li>
+<li><a href="#undo-and-redo" id="toc-undo-and-redo">Undo and
+Redo</a></li>
+<li><a
+href="#save-work-to-disk-retrieve-work-from-disk-clear-work-from-disk"
+id="toc-save-work-to-disk-retrieve-work-from-disk-clear-work-from-disk">Save
+work to disk, Retrieve work from disk, Clear work from disk</a></li>
+<li><a href="#copy-ctptkey-to-clipboard"
+id="toc-copy-ctptkey-to-clipboard">Copy ct/pt/key to clipboard</a></li>
+<li><a
+href="#show-coordinates-check-for-contradictions-hide-instructions"
+id="toc-show-coordinates-check-for-contradictions-hide-instructions">Show
+coordinates, Check for contradictions, Hide instructions</a></li>
+<li><a href="#guide-and-about" id="toc-guide-and-about">Guide and
+About</a></li>
+</ul></li>
+<li><a href="#the-solving-cycle" id="toc-the-solving-cycle">The solving
+cycle</a></li>
+<li><a href="#worked-example" id="toc-worked-example">Worked example</a>
+<ul>
+<li><a href="#the-entire-con" id="toc-the-entire-con">The entire
+con</a></li>
+<li><a href="#entering-the-ciphertext-1"
+id="toc-entering-the-ciphertext-1">Entering the ciphertext</a></li>
+<li><a href="#placing-the-tip" id="toc-placing-the-tip">Placing the
+tip</a></li>
+<li><a href="#the-js-1" id="toc-the-js-1">The Js</a></li>
+<li><a href="#consolidating-the-js"
+id="toc-consolidating-the-js">Consolidating the Js</a></li>
+<li><a href="#the-free-choice" id="toc-the-free-choice">The free
+choice</a></li>
+<li><a href="#forced-placement-1" id="toc-forced-placement-1">Forced
+placement</a></li>
+<li><a href="#assumed-letters" id="toc-assumed-letters">Assumed
+letters</a></li>
+<li><a href="#placing-n" id="toc-placing-n">Placing N</a></li>
+<li><a href="#dragging-cribs" id="toc-dragging-cribs">Dragging
+cribs</a></li>
+<li><a href="#recovering-the-keyword"
+id="toc-recovering-the-keyword">Recovering the keyword</a></li>
+</ul></li>
+</ul>
+</nav>
+<p>The Bifid Worksheet helps you solve a Bifid cipher by hand, using
+SHMOO’s method of “Js” from his article <em>Easy Bifid Via
+Worksheet</em> (The Cryptogram, SO2021). You type plaintext you suspect
+(a tip or a crib), and the worksheet turns it into the equalities
+between rows and columns that Bifid gives, drawn as SHMOO’s J shapes.
+You merge the Js, number them on the Key Table, and the worksheet fills
+in every letter the numbered Js force, deciphers what it can, and points
+out contradictions.</p>
+<p>The worksheet does the clerical work: copying, drawing and checking.
+You make every inference.</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.010.png"
+class="indent" alt="The worksheet before any text is entered" /></p>
+<h1 id="how-bifid-makes-equalities">How Bifid makes equalities</h1>
+<p>In Bifid each letter of the key square has a row and a column,
+numbered 1 to 5. To encipher a period group, the rows of its plaintext
+letters are written out, followed by their columns; the resulting string
+of digits is read off two at a time as the rows and columns of the
+ciphertext letters.</p>
+<p>So every plaintext letter’s row and column are each equal to a row or
+a column of some ciphertext letter in its period group. Once you know a
+plaintext letter, you know two such equalities without knowing any of
+the numbers involved: for instance, “T’s row is the same as N’s column”.
+SHMOO writes T’s row as a dark square and a column as a light one; the
+worksheet does the same.</p>
+<p>An equality between a letter’s row and its own row (a
+<em>natural</em>) says nothing, and is left out.</p>
+<h1 id="entering-the-ciphertext">Entering the ciphertext</h1>
+<p>Type or paste the ciphertext into the <strong>Ciphertext</strong>
+box, type the period in the <strong>Period</strong> box, then press
+<strong>Enter</strong> or click <strong>Start solving</strong>.</p>
+<ul>
+<li>Only letters (and, in a 6x6 key, digits) count; spaces and
+punctuation are ignored.</li>
+<li>The letter J in the ciphertext is read as I, as in the usual
+25-letter Bifid square.</li>
+<li>Tick <strong>6x6 key (letters and digits)</strong> for a 36-symbol
+square holding the 26 letters and the digits 0 to 9. It is ticked by
+itself when the ciphertext has a digit, and can be changed only before
+solving starts.</li>
+<li>Zero is shown as Ø, as The Cryptogram prints it, so it is not taken
+for the letter O. Typing either 0 or Ø works.</li>
+</ul>
+<p>Once solving starts, the box is replaced by the ciphertext split into
+period groups, each with its plaintext beneath it. Drag the box’s
+bottom-right corner to fit more or fewer groups on a line.</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.020.png"
+class="indent" alt="The ciphertext area once solving starts" /></p>
+<h2 id="changing-the-period">Changing the period</h2>
+<p>The period can be changed at any time: type the new period and press
+<strong>Enter</strong>. Changing it changes every equality your tip
+gives, so if you have merged or numbered any Js, the worksheet warns you
+first that they will be lost. Undo cannot bring them back.</p>
+<h1 id="the-ciphertext-and-plaintext">The ciphertext and plaintext</h1>
+<p>Each period group shows, from top to bottom:</p>
+<ul>
+<li>the ciphertext;</li>
+<li>the row and the column of each plaintext letter, when <strong>Show
+coordinates</strong> is ticked (a dot where it is not known yet);</li>
+<li>the plaintext.</li>
+</ul>
+<p>Hover over any letter to see its position in the message, counting
+from 1.</p>
+<h2 id="plaintext-colors">Plaintext colors</h2>
+<ul>
+<li><strong>Blue</strong>: deciphered from the Key Table.</li>
+<li><strong>Red</strong>: deciphered from the Key Table, and changed by
+your last change.</li>
+<li><span style="color:green"><strong>Green</strong></span>: typed by
+you, and not given by the Key Table yet.</li>
+<li><u>Underlined</u>: typed by you, and given by the Key Table
+too.</li>
+<li><span style="background:#ffb0b0"><s>Struck out</s></span>: typed by
+you, but the Key Table gives a different letter. Hover over it to see
+which.</li>
+<li><span style="background:#ffc870"><strong>Orange</strong></span>: the
+crib being tried (see <a href="#crib-search">Crib search</a>).</li>
+<li><strong>-</strong>: not known yet.</li>
+</ul>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.030.png"
+class="indent" alt="Plaintext colors" /></p>
+<h2 id="typing-plaintext">Typing plaintext</h2>
+<ol type="1">
+<li>Click a plaintext letter, including a hyphen. It is
+highlighted.</li>
+<li>Type a letter. The selection moves on to the next plaintext letter,
+so a whole tip can be typed in one go.</li>
+</ol>
+<p>Other keys:</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Key</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Delete, hyphen or Space</td>
+<td>Clears the selected letter. Delete leaves the selection where it
+is.</td>
+</tr>
+<tr>
+<td>Backspace</td>
+<td>Clears the letter before the selection and moves back to it.</td>
+</tr>
+<tr>
+<td>Left and right arrows</td>
+<td>Move the selection along the plaintext.</td>
+</tr>
+<tr>
+<td>Esc</td>
+<td>Cancels the selection.</td>
+</tr>
+</tbody>
+</table>
+<p>The letters you type are your tip. Every one of them makes two
+equalities, which appear at once in the Js panel.</p>
+<h1 id="the-js">The Js</h1>
+<p>SHMOO calls his J-shaped diagrams “Js”, and so does the
+worksheet.</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.040.png"
+class="indent" alt="The Js panel" /></p>
+<p>A J records letters whose rows and columns are known to be equal,
+without saying which row or column it is:</p>
+<ul>
+<li>The <strong>dark arm</strong>, running left to right, holds letters
+whose rows are equal.</li>
+<li>The <strong>light arm</strong>, running upward, holds letters whose
+columns are equal, and that column has the same number as the row.</li>
+<li>The <strong>corner box</strong> at the bend holds a letter that is
+on both arms. Its row and column are the same number, so it is on the
+key square’s main diagonal. A corner box holds a single cell, so only
+one letter can be there.</li>
+</ul>
+<p>For example, a J with the row arm P T U R and the column arm C Y T (T
+in the corner) says that P, T, U and R share a row, that C, Y and T
+share a column, that the column has the same number as the row, and so T
+is on the diagonal.</p>
+<p>Each equality starts as a two-letter J of its own. As you merge them,
+the Js grow.</p>
+<h2 id="tracing-a-j">Tracing a J</h2>
+<ul>
+<li>Click a letter in a J to see where it came from: the positions in
+the ciphertext and plaintext that give it are marked, dark for a row and
+light for a column, as SHMOO shades them.</li>
+<li>Click the corner box to trace the whole J. If the corner box holds a
+letter, the first click traces that letter, and a second click the whole
+J.</li>
+<li>Click anywhere else to stop tracing.</li>
+</ul>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.050.png"
+class="indent" alt="Tracing a J" /></p>
+<h2 id="merging-js">Merging Js</h2>
+<p>Two Js that share a letter on the same arm describe the same row (or
+column), so they can be merged into one. Merging is always your
+decision: the worksheet never merges by itself.</p>
+<ul>
+<li>Drag a J onto another J to merge it in. The J you drop it on is
+outlined in blue dashes.</li>
+<li>Or click <strong>Merge Js: 1 into 2</strong>, click the yellow box
+of the J to merge, then the yellow box of the J to merge it into, and
+click <strong>Merge</strong>.</li>
+</ul>
+<p>Js with different numbers cannot be merged while <strong>Check for
+contradictions</strong> is ticked.</p>
+<h2 id="splitting-js">Splitting Js</h2>
+<p>A merge you no longer believe in can be taken back:</p>
+<ul>
+<li>Right-click a J and choose <strong>Split</strong>.</li>
+<li>Or click <strong>Split Js</strong>, click the yellow boxes of the Js
+to split, and click <strong>Perform Split</strong>.</li>
+</ul>
+<p>A split J goes back into the two-letter Js it was made of. Letters
+you added to it (see below) are dropped.</p>
+<h2 id="adding-a-deduced-letter">Adding a deduced letter</h2>
+<p>Sometimes you can deduce that a letter belongs on a J’s row or column
+arm even though the tip does not say so; for instance, the only letter
+that can stand on its diagonal. Right-click the J and choose <strong>Add
+a row letter</strong> or <strong>Add a column letter</strong>, then type
+the letter.</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.060.png"
+class="indent" alt="The J right-click menu" /></p>
+<p>Added letters are shown <em><u>underlined in italics</u></em>, so you
+can tell them from what the tip gives. Once a J holds letters you added,
+its right-click menu gains a line for each of them, naming the letter
+and its arm. Choose that line to take the letter out again. Here H was
+added to the row arm of the J <strong>FO</strong>, and the menu offers
+<strong>Take out H from the row arm</strong>:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.065.png"
+class="indent" alt="The menu of a J with an added letter" /></p>
+<p>A letter whose row (or column) is already in another J cannot be
+added: merge the two Js instead.</p>
+<h2 id="numbering-js">Numbering Js</h2>
+<p>When you decide which row and column of the key square a J stands
+for, give it that number:</p>
+<ul>
+<li>Drag the J onto a row label or column label of the Key Table. The
+J’s number appears beside its corner box.</li>
+<li>Drag a numbered J back into the Js panel to take its number
+off.</li>
+<li>Placing one of a J’s letters in the Key Table numbers the J
+too.</li>
+</ul>
+<p>Here is an example of what you see when you drag a J onto the Key
+Table. First, press and hold the left mouse button over the J you want
+to number:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.066.png"
+class="indent"
+alt="Clicking the J diagram in preparation for the drag-and-drop" /></p>
+<p>Next, drag the J onto the row 1 label. A blue dashed rectangle marks
+the label you are about to drop it on:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.067.png"
+class="indent"
+alt="Hovering the J diagram over row 1 of the Key Table" /></p>
+<p>Release the mouse. The J is numbered 1: E, I and N appear beside row
+1, A, E and F above column 1, and E, its corner letter, is filled in at
+1,1 in purple. E is grayed in the labels because it is now placed:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.068.png"
+class="indent" alt="The J numbered 1" /></p>
+<p>A J whose letters are all placed in the Key Table is dimmed: it has
+nothing more to tell you.</p>
+<h1 id="the-key-table">The Key Table</h1>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.070.png"
+class="indent" alt="The Key Table with its labels" /></p>
+<p>The Key Table is the 5x5 (or 6x6) key square, with SHMOO’s outer
+squares turned into labels:</p>
+<ul>
+<li><strong>Beside each row</strong>: the letters numbered Js put in
+that row.</li>
+<li><strong>Above each column</strong>: the letters numbered Js put in
+that column.</li>
+</ul>
+<p>A label letter already placed in the Key Table is shown in gray.</p>
+<h2 id="placing-letters">Placing letters</h2>
+<ol type="1">
+<li>Click a cell. It is highlighted.</li>
+<li>Type a letter.</li>
+</ol>
+<p>Delete, Backspace, hyphen or Space clears the cell. Esc cancels the
+selection. Each letter appears in the Key Table only once: typing a
+letter that is already elsewhere moves it.</p>
+<h2 id="forced-placement">Forced placement</h2>
+<p>When a letter’s row and its column both come from numbered Js, its
+cell is known. The worksheet fills it in for you, in <span
+style="color:#a000a0">purple</span>. The coordinates above the plaintext
+come from the numbered Js too, so more of the plaintext can be
+deciphered.</p>
+<p>Purple letters are not yours: they come and go as you number and
+unnumber Js. To keep one, type it into its cell.</p>
+<h2 id="swapping-rows-and-columns">Swapping rows and columns</h2>
+<p>The rows of a Bifid key square can be reordered as long as the
+columns are reordered the same way: the plaintext stays the same, since
+every coordinate is renumbered alike. This is how you move the diagonal
+letters around to discover the keyword and how the square was written
+in.</p>
+<ol type="1">
+<li>Click <strong>Swap rows in key</strong> (or <strong>Swap columns in
+key</strong>). Yellow boxes appear beside the rows (or under the
+columns).</li>
+<li>Click the yellow boxes of two rows (or columns).</li>
+<li>Click <strong>Swap</strong>, or <strong>Cancel</strong> to go
+back.</li>
+</ol>
+<p>The matching columns (or rows) are swapped too, and numbered Js are
+renumbered to match.</p>
+<h1 id="contradictions">Contradictions</h1>
+<p>While <strong>Check for contradictions</strong> is ticked, the
+worksheet marks in red everything that cannot be true. Hover over a red
+mark to see why.</p>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>Where</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A J outlined in red</td>
+<td>More letters on an arm than the key square has rows; more than one
+letter in the corner box; the J numbered two ways; one of its letters
+also in a J with another number; or two letters the Js would put in the
+same cell.</td>
+</tr>
+<tr>
+<td>A Key Table cell</td>
+<td>Two letters the numbered Js put in one cell, or a letter placed
+where its J’s numbers do not allow.</td>
+</tr>
+<tr>
+<td>A row or column label</td>
+<td>More letters than the row or column can hold.</td>
+</tr>
+<tr>
+<td>A struck-out plaintext letter</td>
+<td>The letter you typed is not the one the Key Table gives.</td>
+</tr>
+</tbody>
+</table>
+<p>The “same cell” check reads chains of Js: if A and B’s rows are tied
+by one J, and their columns by another, they would have to share a cell,
+and the tooltip names the Js that tie them.</p>
+<p>Here the J <strong>ACD/N</strong> was dragged onto label 1, although
+N is placed at 1,2, which numbers the J 2. The J is outlined in red with
+both numbers, and the tooltip on N’s cell explains why:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.080.png"
+class="indent" alt="A contradiction and its explanation" /></p>
+<p>Untick <strong>Check for contradictions</strong> to work without the
+checks, for instance while trying out a merge you know is temporarily
+inconsistent. The worksheet remembers the setting.</p>
+<h1 id="crib-search">Crib search</h1>
+<p>A crib is a probable word whose position you do not know. The
+worksheet finds every position where it can go.</p>
+<ol type="1">
+<li>Type the crib in the <strong>Crib</strong> box and press
+<strong>Enter</strong> or click <strong>Find crib</strong>.</li>
+<li>The crib is placed at the first position where it fits, and shown in
+<span style="background:#ffc870"><strong>orange</strong></span>, letters
+you already typed included. A line below the buttons lists every
+position where it fits.</li>
+<li>Click <strong>Crib right -&gt;</strong> and <strong>&lt;- Crib
+left</strong> to move it to the next or previous position that fits.
+Moving past either end wraps around.</li>
+<li>Click <strong>Accept crib</strong> to type it in at its current
+position, or <strong>Cancel crib</strong> to take it off.</li>
+</ol>
+<p>A position fits when the crib agrees with the letters you have typed
+and with the Key Table, and when everything it would add is still
+consistent: taking all the equalities together as if every J were
+merged, no row or column may hold too many letters, no two letters may
+share a cell, and no group may get two different numbers. This is the
+test of BION’s Bifid crib drag.</p>
+<p>A period in a crib stands for an unknown letter:
+<code>YOU....WHENYOU</code> is YOU, any four letters, then WHENYOU. A
+hyphen works too, and spaces are ignored, so a crib can be typed as
+words. Any other symbol, such as <code>*</code> or <code>?</code>, is
+refused with a warning.</p>
+<p>Here <code>DIPLO.ATIC</code> is tried, the period standing for the M.
+It fits at one position only, 93:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.095.png"
+class="indent" alt="The status line of a crib search" /></p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.090.png"
+class="indent" alt="Trying a crib" /></p>
+<h1 id="buttons">Buttons</h1>
+<h2 id="start-over">Start over</h2>
+<p>Empties the Key Table, the typed plaintext and the Js, keeping the
+ciphertext and the period. This can be undone.</p>
+<h2 id="erase-cipher">Erase cipher</h2>
+<p>After you confirm, erases the ciphertext and all work on it.</p>
+<h2 id="undo-and-redo">Undo and Redo</h2>
+<p><strong>Undo</strong> reverses the last change; <strong>Redo</strong>
+brings back the last change undone. Changes that can be undone
+include:</p>
+<ul>
+<li>placing or clearing a letter in the Key Table;</li>
+<li>typing or clearing plaintext, and accepting a crib;</li>
+<li>merging, splitting and numbering Js, and adding or taking out
+letters;</li>
+<li>swapping rows and columns;</li>
+<li><strong>Start over</strong>.</li>
+</ul>
+<p>A change of period cannot be undone.</p>
+<h2
+id="save-work-to-disk-retrieve-work-from-disk-clear-work-from-disk">Save
+work to disk, Retrieve work from disk, Clear work from disk</h2>
+<ul>
+<li><strong>Save work to disk</strong> stores the ciphertext, the
+period, the Key Table, your typed plaintext and the Js (with their
+merges, numbers and added letters) in this browser. A new save replaces
+the previous one.</li>
+<li><strong>Retrieve work from disk</strong> loads the saved work,
+replacing the current work.</li>
+<li><strong>Clear work from disk</strong> deletes the saved work.</li>
+</ul>
+<p>The work is kept in the browser’s local storage, not in a file, so it
+is only available in the same browser on the same computer.</p>
+<h2 id="copy-ctptkey-to-clipboard">Copy ct/pt/key to clipboard</h2>
+<p>Copies the work as plain text, ready to paste into a text editor or
+an e-mail: each line of period groups as the box shows it (the
+ciphertext, the coordinates while <strong>Show coordinates</strong> is
+ticked, and the plaintext), a blank line after each, and then the Key
+Table:</p>
+<div class="indent">
+<pre class="frame"><code>REEGANL NNBMMGB ENANIAA NUTNRPR FAVDDEL
+431111. 1212... 1112211 1245441 .121..2
+.2112.. ....... 2132121 2434143 .2.11..
+--een-- ------- nei-ane ncrypti on-e---
+...
+
+  1 2 3 4 5
+1 e n i - -
+2 a - - c -
+3 - - - - -
+4 p q r t u
+5 - - - y -</code></pre>
+</div>
+<p>Selecting part of the box and pressing <strong>Ctrl+C</strong> copies
+the period groups you selected in the same layout.</p>
+<h2
+id="show-coordinates-check-for-contradictions-hide-instructions">Show
+coordinates, Check for contradictions, Hide instructions</h2>
+<ul>
+<li><strong>Show coordinates</strong> shows or hides the two lines of
+rows and columns above the plaintext.</li>
+<li><strong>Check for contradictions</strong> turns the checks on and
+off (see <a href="#contradictions">Contradictions</a>).</li>
+<li><strong>Hide instructions</strong> and <strong>Show
+instructions</strong> fold the short instructions away. The worksheet
+remembers your choice.</li>
+</ul>
+<h2 id="guide-and-about">Guide and About</h2>
+<ul>
+<li><strong>Guide</strong> opens this guide.</li>
+<li><strong>About</strong> shows the worksheet’s version and what is new
+in it.</li>
+</ul>
+<h1 id="the-solving-cycle">The solving cycle</h1>
+<p>Most of a Bifid solve is one loop around three parts of the
+worksheet:</p>
+<ul>
+<li><strong>Ciphertext area: where guesses start.</strong> Type the tip,
+try cribs, and look for words in the partial plaintext. Every letter
+typed makes two equalities.</li>
+<li><strong>Js panel: where the equalities are organized.</strong> Merge
+Js that share a letter on the same arm. Look for letters that land in a
+corner box: they are on the diagonal. Add letters you can deduce.</li>
+<li><strong>Key Table: where the answer is built.</strong> Number Js by
+dragging them onto the labels, starting with a free choice of where to
+put the diagonal letters. Every forced letter deciphers more plaintext,
+which leads you back to the ciphertext area.</li>
+</ul>
+<div class="highlight">
+<p>Click <strong>Save work to disk</strong> before every guess. If the
+guess leads to a contradiction, <strong>Retrieve work from disk</strong>
+takes you straight back.</p>
+</div>
+<h1 id="worked-example">Worked example</h1>
+<p>Let’s demonstrate an entire Bifid-solving session, following the
+example SHMOO solves in his article <em>Easy Bifid Via Worksheet</em> in
+the SO2021 issue of The Cryptogram: E-11 from the JA2020 issue.</p>
+<h2 id="the-entire-con">The entire con</h2>
+<div class="indent">
+<pre class="frame"><code>E-11. Bifid. Powerful, but misused. (an encryption) ALCIBIADES
+REEGA NLNNB MMGBE NANIA ANUTN RPRFA VDDEL NMIFV EUPSN PMNZA AGHMH
+QGVGE QNRGH EPQPC TYLUL UILNQ OPTUE GADVL FHGKG XGZCN AARPD EFQUL
+LIWFG GUZWN CIIPR W.</code></pre>
+</div>
+<p>The con comes with a hint (“Powerful, but misused”) and a tip, “an
+encryption”, whose position is not given. As SHMOO notes, the standard
+chi-square test gives a period of 7.</p>
+<h2 id="entering-the-ciphertext-1">Entering the ciphertext</h2>
+<p>Paste the ciphertext into the box and type 7 as the period:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.100.png"
+class="indent" alt="The worksheet primed with the ciphertext" /></p>
+<p>Press <strong>Enter</strong>. The ciphertext is split into period
+groups of seven letters:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.020.png"
+class="indent" alt="The ciphertext area once solving starts" /></p>
+<h2 id="placing-the-tip">Placing the tip</h2>
+<p>Type <code>anencryption</code> in the <strong>Crib</strong> box and
+press <strong>Enter</strong>. The worksheet places it at the first
+position where it fits, and lists the others:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.110.png"
+class="indent" alt="The tip fits at eight positions" /></p>
+<p>The tip could go at any of eight positions. SHMOO’s statistics place
+it at position 19, which happens to be the first, so it is already
+there, shown in orange:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.115.png"
+class="indent" alt="The tip tried at position 19" /></p>
+<p>Click <strong>Accept crib</strong>. The tip is typed in, in green,
+since the Key Table does not give any of it yet:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.120.png"
+class="indent" alt="The tip typed in" /></p>
+<h2 id="the-js-1">The Js</h2>
+<p>Every letter of the tip gives two equalities, and each one appears in
+the Js panel as a two-letter J:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.130.png"
+class="indent" alt="The tip’s Js" /></p>
+<p>Read each J as SHMOO does. <strong>C/N</strong>, with C on the dark
+arm and N on the light arm, says that C’s row is the same as N’s column.
+<strong>EN</strong> says that E and N share a row. The J with T alone in
+its corner box says that T’s row is the same as T’s column: T is on the
+diagonal.</p>
+<p>To see where a J came from, click it. Here <strong>C/N</strong> is
+traced: the plaintext C at position 23 is marked dark (its row) along
+with the ciphertext letter and coordinate that give it:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.140.png"
+class="indent" alt="Tracing the J C/N" /></p>
+<h2 id="consolidating-the-js">Consolidating the Js</h2>
+<p>Js that share a letter on the same arm can be merged.
+<strong>EN</strong> and <strong>IN</strong> both hold N’s row, so drag
+<strong>EN</strong> onto <strong>IN</strong>. They become one J,
+<strong>EIN</strong>:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.150.png"
+class="indent" alt="EN merged into IN" /></p>
+<p>Keep going until no two Js share a letter on the same arm. SHMOO
+stresses taking great care to find every consolidation, since each one
+improves the odds of recovering the key. The worksheet makes the search
+easy: a letter appears on a given arm in only one J once you are done.
+Here is the result, the same seven Js as SHMOO’s “Full Tip Fill-in”:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.160.png"
+class="indent" alt="The consolidated Js" /></p>
+<p>Two letters landed in corner boxes: E and T are on the main
+diagonal.</p>
+<h2 id="the-free-choice">The free choice</h2>
+<p>SHMOO’s first step is a free choice. With the Key Table still empty,
+the diagonal letters can go in any diagonal cells: every arrangement is
+an equivalent key square, which deciphers the same way. Inspection of
+the Js suggests that E is in the keyword and T is not, so put E at 1,1
+and T at 4,4.</p>
+<p>Drag <strong>INE/FAE</strong> onto row label 1, and
+<strong>PRUT/YCT</strong> onto row label 4. E and T appear in purple,
+filled in by the worksheet:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.170.png"
+class="indent" alt="E and T placed by numbering their Js" /></p>
+<p>The Js now carry their numbers:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.175.png"
+class="indent" alt="The numbered Js" /></p>
+<h2 id="forced-placement-1">Forced placement</h2>
+<p>SHMOO’s second step comes for free. The labels show what the numbered
+Js say: I and N are in row 1, and P, R and U in row 4; A and F are in
+column 1, and C and Y in column 4. And since the coordinates of E and T
+are known, every E and T in the plaintext is deciphered:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.180.png"
+class="indent" alt="The plaintext after the free choice" /></p>
+<div class="highlight">
+<p>Now is a good time to click <strong>Save work to disk</strong>. The
+next steps are guesses.</p>
+</div>
+<h2 id="assumed-letters">Assumed letters</h2>
+<p>SHMOO’s fifth step risks some guesses. P, R and U surround T in what
+is likely row 4, and placing U after T, at 4,5, is a natural start.
+Click cell 4,5 and type <code>u</code>:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.190.png"
+class="indent" alt="U placed at 4,5 forces Y at 5,4" /></p>
+<p>Placing U numbers the J <strong>Y/U</strong> as 5, since U is in
+column 5, so Y’s row is 5. Y’s column is 4, from
+<strong>PRUT/YCT</strong>, so Y is forced to 5,4: under T, as SHMOO
+hoped.</p>
+<p>Next, R at 4,3 numbers <strong>/RI</strong> as 3, which forces I into
+row 1 at 1,3. P and Q go at 4,1 and 4,2:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.200.png"
+class="indent" alt="R, P and Q placed" /></p>
+<h2 id="placing-n">Placing N</h2>
+<p>SHMOO next looks at how ACD/N and EIN constrain each other. N is in
+row 1, and E and I already hold 1,1 and 1,3. The J
+<strong>ACD/N</strong> puts A, C and D in the row numbered like N’s
+column. N at 1,4 would put them in row 4, which is full; N at 1,5 would
+put them in row 5, which SHMOO expects to hold V, W, X, Y and Z. So N is
+at 1,2:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.210.png"
+class="indent" alt="N placed at 1,2 forces A and C" /></p>
+<p>N at 1,2 numbers <strong>ACD/N</strong> as 2, so A, C and D are in
+row 2. A’s column is 1 and C’s column is 4, so both are forced: A at 2,1
+and C at 2,4, exactly as SHMOO found. D could be at 2,5, but nothing
+forces it yet.</p>
+<p>The plaintext begins to read:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.220.png"
+class="indent" alt="The plaintext after N is placed" /></p>
+<h2 id="dragging-cribs">Dragging cribs</h2>
+<p>From here SHMOO turns to conventional methods; the worksheet’s crib
+search does the work. The end of the message reads
+<code>...atican- ... icati--</code>, which looks like “diplomatic and …
+communication”. Try the crib <code>communication</code>:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.230.png"
+class="indent" alt="communication fits at only one position" /></p>
+<p>It fits at only one position, 114. Click <strong>Accept
+crib</strong>. Its letters bring a crowd of new Js:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.240.png"
+class="indent" alt="The Js after communication is typed" /></p>
+<p>Many are already numbered, because their letters are in the Key
+Table, and those whose letters are all placed are dimmed. Merge them as
+before:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.250.png"
+class="indent" alt="The Js after merging" /></p>
+<p>Notice the new J <strong>Z/MZ</strong>: Z is in a corner box, on the
+diagonal. Constructors often put Z at 5,5, as SHMOO points out. The
+merged Js force G, W, D, F and O into the Key Table:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.260.png"
+class="indent" alt="The Key Table after communication" /></p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.265.png"
+class="indent" alt="The plaintext after communication" /></p>
+<p>The group <code>aticand</code> ends “diplomatic and”, and is followed
+by <code>-----ar y COMMUNICATION</code>. Try <code>military</code>: it
+too fits only at one position, 106. Accept it and merge the new Js. The
+Key Table fills up, Z landing at 5,5:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.270.png"
+class="indent" alt="The Key Table after military" /></p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.280.png"
+class="indent" alt="The plaintext after military" /></p>
+<p>The opening <code>t-eenig mama---</code> can only be “the enigma
+machine”, which fits the hint “Powerful, but misused”. The crib
+<code>theenigmamachine</code> fits only at position 1. Accept it and
+merge:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.290.png"
+class="indent" alt="The Key Table after the enigma machine" /></p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.300.png"
+class="indent" alt="The plaintext after the enigma machine" /></p>
+<p>The Js have come down to five, one for each number. Each is a whole
+row and column of the key square: <strong>GIMNE/PFAE</strong>, numbered
+1, holds all of row 1 (E G I M N) and four letters of column 1 (A E F
+P):</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.310.png"
+class="indent" alt="Five Js, one per row and column" /></p>
+<h2 id="recovering-the-keyword">Recovering the keyword</h2>
+<p><code>NEi-ANE NCRYPTI ON</code> is “is an encryption”. Click the
+hyphen at position 18 and type <code>s</code>. After merging, S is
+forced into 2,2:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.320.png"
+class="indent" alt="S forced into 2,2" /></p>
+<p>The Key Table now reads ENIGMAS, followed by the rest of the
+alphabet: SHMOO’s free choice was right. Only K, V and X are missing,
+and the alphabet order puts them at 3,3, 5,1 and 5,3:</p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.330.png"
+class="indent" alt="The completed Key Table" /></p>
+<p><img
+src="bifid_worksheet_guide_graphics/bifid-worksheet-guide.340.png"
+class="indent" alt="The completed plaintext" /></p>
+<div class="highlight">
+<p>Had the free choice put the diagonal letters in a different order,
+the key would still decipher correctly, but the keyword would be
+scrambled. <strong>Swap rows in key</strong> and <strong>Swap columns in
+key</strong> reorder the square until the keyword reads.</p>
+</div>
+<p>The solution reads: “<em>The Enigma machine is an encryption device
+developed and used in the twentieth century to protect commercial,
+diplomatic and military communication.</em>” The hint fits: powerful,
+but misused.</p>
+<p>Click <strong>Copy ct/pt/key to clipboard</strong> to keep a record
+of the solution:</p>
+<div class="indent">
+<pre class="frame"><code>REEGANL NNBMMGB ENANIAA NUTNRPR FAVDDEL
+4311111 1212231 1112211 1245441 3121512
+4211234 5151423 2132121 2434143 5251134
+theenig mamachi neisane ncrypti ondevic
+
+NMIFVEU PSNPMNZ AAGHMHQ GVGEQNR GHEPQPC
+1215133 4122124 2121143 1451141 1432114
+1511145 1151255 2153242 1421243 1424124
+edevelo pedandu sedinth etwenti ethcent
+
+TYLULUI LNQOPTU EGADVLF HGKGXGZ CNAARPD
+4454344 3412423 1114212 3214331 2412212
+5344513 5414445 5513431 4531455 1434125
+urytopr otectco mmercia ldiplom aticand
+
+EFQULLI WFGGUZW NCIIPRW
+1131424 5231141 1224131
+5343413 4455552 3414352
+militar ycommun ication
+
+  1 2 3 4 5
+1 e n i g m
+2 a s b c d
+3 f h k l o
+4 p q r t u
+5 v w x y z</code></pre>
+</div>
+<p>Congratulations, we solved it!</p>
+</body>
+</html>
