@@ -4,7 +4,7 @@ subtitle: "**[Open the Bifid Worksheet](bifid_worksheet.html)**"
 
 # Bifid Worksheet Guide
 
-The Bifid Worksheet helps you solve a Bifid cipher by hand, using SHMOO's method of "Js" from his article *Easy Bifid Via Worksheet* (The Cryptogram, SO2021). You type plaintext you suspect (a tip or a crib), and the worksheet turns it into the equalities between rows and columns that Bifid gives, drawn as SHMOO's J shapes. You merge the Js, number them on the Key Table, and the worksheet fills in every letter the numbered Js force, deciphers what it can, and points out contradictions.
+The Bifid Worksheet helps you solve a Bifid cipher by hand, using SHMOO's method of "Js" from his article [*Easy Bifid Via Worksheet* (The Cryptogram, SO2021)](bifid_worksheet_guide_graphics/SHMOO-Bifid-Worksheet-SO2021.pdf). You type plaintext you suspect (a tip or a crib), and the worksheet turns it into the equalities between rows and columns that Bifid gives, drawn as SHMOO's J shapes. You merge the Js, number them on the Key Table, and the worksheet fills in every letter the numbered Js force, deciphers what it can, and points out contradictions.
 
 The worksheet does the clerical work: copying, drawing and checking. You make every inference.
 
